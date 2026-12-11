@@ -78,13 +78,13 @@ export default async function PaginaParaElContador({ searchParams }: { searchPar
   const enlace = clasesDeBoton({ variante: "secundario", tamano: "sm" })
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh print:min-h-0">
       <style>{IMPRESION}</style>
       <div data-no-imprimir>
         <BarraSuperior titulo="Para el contador" subtitulo={nombreDelMes(mes)} mostrarBusqueda={false} />
       </div>
 
-      <div className="max-w-3xl space-y-4 px-4 pt-4 pb-12 sm:px-6 escritorio:pt-8">
+      <div className="max-w-3xl space-y-4 px-4 pt-4 pb-12 sm:px-6 escritorio:pt-8 print:max-w-none print:space-y-0 print:p-0">
         <div data-no-imprimir className="space-y-4">
           <a href="/dashboard/reportes" className={clasesDeBoton({ variante: "fantasma", tamano: "sm" })}>
             <ArrowLeft aria-hidden="true" className="size-4" />

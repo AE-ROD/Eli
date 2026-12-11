@@ -28,14 +28,15 @@ const OPCION =
   ANILLO_DE_LA_OPCION
 
 /** Lo que dice el aviso de arriba según lo elegido: "Se asignará a Carla, libre en ~5 min". */
-export function fraseDeLoElegido(opciones: OpcionesDeEspera, valor: string, modo: "llegada" | "cambio"): string {
+export function fraseDeLoElegido(opciones: OpcionesDeEspera, valor: string, modo: "llegada" | "cambio", actualId: string | null = null): string {
   if (valor === ESPERA_SIN_ELEGIR) return "Queda en «Próximo turno»: pasa con quien se libere primero."
   if (valor === ESPERA_AL_MAS_RAPIDO) {
     return opciones.recomendado ? opciones.recomendado.frase : "Hoy no atiende nadie: queda en «Próximo turno» hasta que lo asignes."
   }
   const elegida = opciones.profesionales.find((opcion) => opcion.id === valor)
   if (!elegida) return ""
-  return modo === "cambio" ? `Pasa a ${elegida.nombre}.` : fraseDeAsignacion(elegida.nombre, elegida.minutos, elegida.enCola)
+  if (modo === "cambio") return elegida.id === actualId ? `Ya espera con ${elegida.nombre}.` : `Pasa a ${elegida.nombre}.`
+  return fraseDeAsignacion(elegida.nombre, elegida.minutos, elegida.enCola)
 }
 
 interface PropsDeSelectorDeEspera {
@@ -46,6 +47,8 @@ interface PropsDeSelectorDeEspera {
   deshabilitado: boolean
   /** "llegada": la primera opción es "Próximo turno más rápido". "cambio": es "Dejarla sin elegir". */
   modo: "llegada" | "cambio"
+  /** Sólo en "cambio": con quién espera ahora (`null` si está sin asignar), para no decir "Pasa a" quien ya la tiene. */
+  actualId?: string | null
 }
 
 /**
@@ -55,7 +58,7 @@ interface PropsDeSelectorDeEspera {
  * persona de la lista, con su cola. Lo que se muestra es una estimación: el
  * servidor vuelve a decidir al guardar.
  */
-export function SelectorDeEspera({ opciones, valor, alCambiar, deshabilitado, modo }: PropsDeSelectorDeEspera) {
+export function SelectorDeEspera({ opciones, valor, alCambiar, deshabilitado, modo, actualId = null }: PropsDeSelectorDeEspera) {
   const idBase = useId()
   const nombre = `${idBase}-espera`
 
@@ -71,7 +74,7 @@ export function SelectorDeEspera({ opciones, valor, alCambiar, deshabilitado, mo
   }
 
   const { datos } = opciones
-  const frase = fraseDeLoElegido(datos, valor, modo)
+  const frase = fraseDeLoElegido(datos, valor, modo, actualId)
 
   return (
     <fieldset className="space-y-2" disabled={deshabilitado}>

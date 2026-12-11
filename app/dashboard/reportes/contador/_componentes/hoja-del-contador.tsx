@@ -15,7 +15,7 @@ const plural = (cantidad: number, uno: string, varios: string) => `${cantidad} $
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <section className="space-y-2 print:break-inside-avoid">
+    <section className="space-y-2 print:space-y-1 print:break-inside-avoid">
       <h3 className="font-serif text-lg text-navy print:text-base">{titulo}</h3>
       {children}
     </section>
@@ -26,7 +26,7 @@ function Fila({ texto, monto, fuerte, tenue }: { texto: ReactNode; monto: string
   return (
     <div
       className={cn(
-        "flex items-baseline justify-between gap-4 border-b border-borde/60 py-1.5 text-sm print:py-0.5 print:text-[12px]",
+        "flex items-baseline justify-between gap-4 border-b border-borde/60 py-1.5 text-sm print:py-px print:text-[12px]",
         fuerte && "font-medium",
         tenue && "text-texto-2"
       )}

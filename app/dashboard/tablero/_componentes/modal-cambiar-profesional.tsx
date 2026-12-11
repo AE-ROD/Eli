@@ -70,7 +70,7 @@ export function ModalCambiarProfesional({ cliente, actualId, aviso, guardando, o
       }
     >
       <form id={idDelFormulario} onSubmit={guardar} noValidate className="space-y-4">
-        <SelectorDeEspera opciones={opciones} valor={valor} alCambiar={setValor} deshabilitado={guardando} modo="cambio" />
+        <SelectorDeEspera opciones={opciones} valor={valor} alCambiar={setValor} deshabilitado={guardando} modo="cambio" actualId={actualId} />
         {aviso && (
           <Aviso tono="error" rol="alert">
             {aviso}
