@@ -224,7 +224,11 @@ export function SeccionPaquetes({ paquetesIniciales, serviciosIniciales }: Props
             precioSuelto={servicioDelForm?.price ?? null}
             guardando={guardando}
             aviso={avisoDelModal}
-            onCambiarCampo={(campo, valor) => setForm((previo) => ({ ...previo, [campo]: valor }))}
+            onCambiarCampo={(campo, valor) => {
+              setForm((previo) => ({ ...previo, [campo]: valor }))
+              // El motivo del rechazo era de lo que había escrito: al corregir, se va.
+              setAvisoDelModal("")
+            }}
             onSubmit={guardar}
             onCerrar={cerrarModal}
           />

@@ -704,3 +704,51 @@ describe("GET /api/reportes?anuladas=1: lo pagado con paquete no es plata anulad
     expect(data.resumen).toEqual({ cantidad: 4, montoAnulado: 13000 })
   })
 })
+
+describe("GET /api/reportes: la venta y las sesiones de un paquete (lo que encontró la prueba en navegador)", () => {
+  /** Una clienta compró 6 Cortes (42.000) y usó una sesión en esa misma atención + otra, hoy. */
+  function conPaquete() {
+    const datos = escenario()
+    return {
+      ...datos,
+      visit: [...datos.visit, cobrada("v-paquete", "2026-10-06T13:30:00.000Z", 42000 + 7000 - 7000)],
+      visitService: [
+        ...datos.visitService,
+        linea("l-venta", "v-paquete", { serviceName: "Paquete de 6 sesiones: Corte", priceCents: centavos(42000) }),
+        linea("l-sesion", "v-paquete", { priceCents: centavos(7000) }),
+      ],
+      visitPayment: [...datos.visitPayment, pago("p-paq-efectivo", "v-paquete", "efectivo", 42000), pago("p-paq-uso", "v-paquete", "paquete", 7000)],
+      paqueteDeCliente: [
+        { id: "pc-1", businessId: NEGOCIO, customerId: "c-maria", serviceId: "s-corte", serviceName: "Corte", sesiones: 6, priceCents: centavos(42000), valorPorSesionCents: centavos(7000), lineaDeVentaId: "l-venta", vendidoAt: new Date("2026-10-06T13:30:00.000Z") },
+      ],
+      usoDePaquete: [{ id: "u-1", businessId: NEGOCIO, paqueteId: "pc-1", lineaId: "l-sesion" }],
+    }
+  }
+
+  it("el desglose por servicio no mezcla la venta ni las sesiones con los Cortes normales", async () => {
+    base.reiniciar(conPaquete())
+    const { data } = await pedir(sesiones.dueña)
+    const porServicio = data.resumen.porServicio as { nombre: string; cantidad: number; monto: number }[]
+    const fila = (nombre: string) => porServicio.find((servicio) => servicio.nombre === nombre)
+    expect(fila("Paquete de 6 sesiones: Corte")).toMatchObject({ cantidad: 1, monto: 42000 })
+    expect(fila("Corte (con paquete)")).toMatchObject({ cantidad: 1, monto: 0 })
+    // El Corte normal sigue siendo el de antes: ni los 42.000 de la venta ni la sesión se le suman.
+    const sinPaquete = await pedir(sesiones.dueña)
+    base.reiniciar(escenario())
+    const antes = (await pedir(sesiones.dueña)).data.resumen.porServicio as { nombre: string; cantidad: number; monto: number }[]
+    expect(fila("Corte")).toEqual(antes.find((servicio) => servicio.nombre === "Corte"))
+    expect(sinPaquete.status).toBe(200)
+  })
+
+  it("el historial muestra la sesión en $0 con '(con paquete)', igual que el resumen", async () => {
+    base.reiniciar(conPaquete())
+    const { data } = await pedir(sesiones.dueña)
+    const fila = (data.filas as { id: string; lineas: { servicio: string; precio: number }[] }[]).find((atencion) => atencion.id === "v-paquete")
+    expect(fila?.lineas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ servicio: "Corte (con paquete)", precio: 0 }),
+        expect.objectContaining({ servicio: "Paquete de 6 sesiones: Corte", precio: 42000 }),
+      ])
+    )
+  })
+})

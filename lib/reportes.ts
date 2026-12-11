@@ -199,6 +199,13 @@ export interface LineaParaReporte {
   byOwner: boolean
   professionalName: string
   priceCents: number
+  /**
+   * Paquetes de sesiones (`lib/paquetes.ts`): la línea con que se vendió un
+   * paquete (`venta`) o una sesión pagada con uno (`uso`, ya con precio 0).
+   * Van en su propia fila del desglose por servicio: sin esto, las ventas y
+   * las sesiones de un servicio se sumaban con sus atenciones normales.
+   */
+  paquete?: "venta" | "uso"
 }
 
 export interface PagoParaReporte {
@@ -331,6 +338,8 @@ function grupoDeProfesional(linea: LineaParaReporte): { clave: string; id: strin
  * fueran servicios borrados del catálogo.
  */
 function grupoDeServicio(linea: LineaParaReporte): { clave: string; id: string | null } {
+  if (linea.paquete === "venta") return { clave: `paquete:${linea.serviceName}`, id: null }
+  if (linea.paquete === "uso") return { clave: `con-paquete:${linea.serviceId ?? linea.serviceName}`, id: null }
   if (linea.serviceId) return { clave: `servicio:${linea.serviceId}`, id: linea.serviceId }
   if (linea.productId) return { clave: `producto:${linea.productId}`, id: linea.productId }
   return { clave: `sin-catalogo:${linea.serviceName}`, id: null }

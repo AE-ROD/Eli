@@ -103,7 +103,8 @@ export function ModalPaquete({
           </Selector>
         )}
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        {/* Una etiqueta baja a dos líneas y la otra no: los dos campos se alinean por abajo. */}
+        <div className="grid gap-5 sm:grid-cols-2 sm:items-end">
           <CampoFormulario
             etiqueta="¿Cuántas sesiones?"
             type="text"

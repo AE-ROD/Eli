@@ -106,6 +106,20 @@ async function buscarDevoluciones(actor: Actor, desde: Date, hasta: Date): Promi
 }
 
 /**
+ * Una línea como la ven los reportes: una sesión pagada con paquete no es
+ * plata de ese día (el paquete entró cuando se vendió), así que vale 0 y dice
+ * "(con paquete)"; su valor real sigue en la línea, que es la base de la
+ * comisión. La venta de un paquete se marca para no mezclarla con el servicio.
+ */
+function lineaDePaquete<T extends { usoDePaquete: unknown; paqueteVendido: unknown; priceCents: number; serviceName: string }>(linea: T) {
+  if (linea.usoDePaquete) {
+    return { ...linea, priceCents: 0, serviceName: `${linea.serviceName} (con paquete)`, paquete: "uso" as const }
+  }
+  if (linea.paqueteVendido) return { ...linea, paquete: "venta" as const }
+  return linea
+}
+
+/**
  * La atención como entra al resumen. Para el profesional, la base ya devolvió
  * sólo sus líneas y ningún pago (`seleccionParaReporte`), y su total es lo que
  * sumaron sus líneas: lo suyo, nunca el total del negocio.
@@ -114,9 +128,7 @@ function paraReporte(verNegocio: boolean, atencion: AtencionLeida, paidAt: Date)
   // Una sesión pagada con paquete no es plata de ese día (el paquete entró
   // cuando se vendió): en los reportes vale 0 y dice "(con paquete)". Su
   // valor real sigue en la línea, que es la base de la comisión.
-  const lineas = atencion.services.map((linea) =>
-    linea.usoDePaquete ? { ...linea, priceCents: 0, serviceName: `${linea.serviceName} (con paquete)` } : linea
-  )
+  const lineas = atencion.services.map(lineaDePaquete)
   if (!verNegocio) {
     return { paidAt, totalCents: totalEnCentavos(lineas), lineas, pagos: [] }
   }
@@ -136,7 +148,8 @@ function paraReporte(verNegocio: boolean, atencion: AtencionLeida, paidAt: Date)
  * pantalla resalte las que suman en el resumen. Sin filtros de línea, todas.
  */
 function lineasDeLaFila(atencion: AtencionLeida, filtros: FiltrosDeLinea) {
-  return atencion.services.map((linea) => ({ ...formatearLinea(linea), coincide: lineaCumpleFiltros(linea, filtros) }))
+  // Con el mismo ajuste que el resumen: la sesión de un paquete se ve en $0 "(con paquete)".
+  return atencion.services.map((linea) => ({ ...formatearLinea(lineaDePaquete(linea)), coincide: lineaCumpleFiltros(linea, filtros) }))
 }
 
 // ─── Lo anulado ──────────────────────────────────────────────────────────────

@@ -99,7 +99,7 @@ export function PaquetesDeLaClienta({ clienteId, zona }: PropsDePaquetesDeLaClie
                 {TEXTO_DEL_ESTADO[paquete.estado]}
               </span>
             </div>
-            <p className="mt-1 text-sm tabular-nums">{textoDelSaldo(paquete.sesiones, paquete.usadas)}</p>
+            <p className="mt-1 text-sm tabular-nums">{saldoSegunEstado(paquete)}</p>
             <Progreso sesiones={paquete.sesiones} usadas={paquete.usadas} />
             <p className="mt-2 text-xs text-texto-2 tabular-nums">
               Comprado el {fechaCorta(paquete.vendidoEl, zona)}
@@ -161,6 +161,17 @@ export function PaquetesDeLaClienta({ clienteId, zona }: PropsDePaquetesDeLaClie
         )}
     </section>
   )
+}
+
+/**
+ * "Le quedan 4 de 6" sólo mientras el paquete sirve. Devuelto, vencido o
+ * anulado ya no le queda nada por usar: se dice cuántas alcanzó a usar, para
+ * que "Devuelto" y "Le quedan 5" no se contradigan.
+ */
+function saldoSegunEstado(paquete: Pick<PaqueteDeLaFicha, "estado" | "sesiones" | "usadas">): string {
+  if (paquete.estado === "activo" || paquete.estado === "agotado") return textoDelSaldo(paquete.sesiones, paquete.usadas)
+  if (paquete.usadas <= 0) return `No usó ninguna de las ${paquete.sesiones}`
+  return `Usó ${Math.min(paquete.usadas, paquete.sesiones)} de ${paquete.sesiones}`
 }
 
 /** Un punto por sesión (lleno: usada); con muchas sesiones, una barrita. El texto de arriba ya lo dice: esto es sólo un dibujo. */

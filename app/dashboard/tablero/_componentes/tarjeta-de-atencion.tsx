@@ -255,8 +255,9 @@ export function TarjetaDeAtencion({
       {/* Lo que cubrió su paquete: ya estaba pagado, así que va aparte de cómo se pagó el resto. */}
       {cobrada && delCobro !== null && delCobro.cubiertoCentavos > 0 && (
         <p className="flex items-baseline justify-between gap-2 text-[13px]">
-          <span className="text-texto-2">Cubierto por su paquete</span>
-          <span className="font-medium tabular-nums [overflow-wrap:anywhere]">
+          <span className="min-w-0 text-texto-2">Cubierto por su paquete</span>
+          {/* El monto no se parte: en una tarjeta angosta baja de línea la frase, no los dígitos. */}
+          <span className="shrink-0 font-medium whitespace-nowrap tabular-nums">
             {formatearMonto(deCentavos(delCobro.cubiertoCentavos))}
           </span>
         </p>
