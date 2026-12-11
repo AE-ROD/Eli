@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import { ArrowLeft, Ban, Check, Pencil, Trash2, Undo2, Wallet } from "lucide-react"
+import { ArrowLeft, ArrowRightLeft, Ban, Check, Pencil, Trash2, Undo2, Wallet } from "lucide-react"
 import { Boton } from "@/components/comunes/boton"
 import { Insignia } from "@/components/comunes/insignia"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
@@ -76,6 +76,12 @@ interface PropsDeTarjetaDeAtencion {
   onAbonar: () => void
   /** Quitar un abono antes de cobrar. */
   onQuitarAbono: (linea: Linea) => void
+  /**
+   * Sala de espera, sólo en una atención en espera y para quien puede
+   * cambiarla (dueña y encargado): con quién espera (`nombre`, `null` = sin
+   * elegir) y "Cambiar de profesional". Ausente, no se muestra nada.
+   */
+  espera?: { nombre: string | null; onCambiar: () => void }
 }
 
 /**
@@ -111,6 +117,7 @@ export function TarjetaDeAtencion({
   onAnular,
   onAbonar,
   onQuitarAbono,
+  espera,
 }: PropsDeTarjetaDeAtencion) {
   const idDelNombre = useId()
   // "Prestaciones" y "Sin prestaciones todavía." en una clínica dental.
@@ -130,7 +137,7 @@ export function TarjetaDeAtencion({
   const abonos = atencion.lineas.filter(esAbono)
   // Paquetes de sesiones: lo que cubrió un paquete ya estaba pagado, no es plata que entró en este cobro.
   const delCobro = atencion.pagos === undefined ? null : separarLoCubiertoPorPaquete(atencion.pagos)
-  const hayHerramientas = secundarias.editar || volverA !== null || deshacer || secundarias.anular || abonable
+  const hayHerramientas = secundarias.editar || volverA !== null || deshacer || secundarias.anular || abonable || !!espera
 
   return (
     <article
@@ -153,6 +160,19 @@ export function TarjetaDeAtencion({
         )}
         {atencion.cliente.nombre}
       </NombreDeTarjeta>
+
+      {/* Sala de espera: con quién espera (o que nadie la eligió y pasa con quien se libere primero). */}
+      {espera && (
+        <p className="text-[13px] leading-snug text-texto-2">
+          {espera.nombre ? (
+            <>
+              Espera con <span className="font-medium text-navy">{espera.nombre}</span>
+            </>
+          ) : (
+            "Sin elegir · Próximo turno"
+          )}
+        </p>
+      )}
 
       {servicios.length > 0 ? (
         <ul className="flex flex-col gap-1" aria-label={frases.listaDeServicios}>
@@ -330,6 +350,15 @@ export function TarjetaDeAtencion({
               globo="Deshacer la llegada"
               ocupado={enCurso}
               onClick={onDeshacerLlegada}
+            />
+          )}
+          {espera && (
+            <Herramienta
+              icono={ArrowRightLeft}
+              etiqueta={`Cambiar de profesional: ${quien}`}
+              globo="Cambiar de profesional"
+              ocupado={enCurso}
+              onClick={espera.onCambiar}
             />
           )}
           {abonable && (

@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react"
 import { AnimatePresence } from "framer-motion"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CircleAlert, ListX, MonitorPlay, RefreshCw, UserPlus } from "lucide-react"
+import { CircleAlert, ListX, MonitorPlay, RefreshCw, UserPlus, Users } from "lucide-react"
 import { BarraSuperior } from "@/components/panel/barra-superior"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { Boton, clasesDeBoton } from "@/components/comunes/boton"
@@ -14,6 +14,7 @@ import { ModalConfirmar } from "@/components/panel/modal-confirmar"
 import { TARJETA_DEL_PANEL } from "@/components/panel/estilos"
 import { esEstadoActivo, type EstadoActivo, type PagoPedido } from "@/lib/atenciones"
 import { formatearMonto } from "@/lib/dinero"
+import { formatearHora } from "@/lib/fechas"
 import {
   avisoDeComisionesPendientes,
   estadoSiguiente,
@@ -27,11 +28,13 @@ import {
   actorDeSesion,
   puedeAnotarSinReserva,
   puedeAsignarLineasAOtros,
+  puedeCambiarDeProfesionalEnLaSala,
   puedeCobrar,
   puedeGestionarServicios,
   puedeRegistrarPropina,
   puedeVenderPaquetes,
   puedeVaciarFilaVirtual,
+  puedeVerSalaDeEspera,
   puedeVerTodoElTablero,
 } from "@/lib/permisos"
 import { cn } from "@/lib/utils"
@@ -53,6 +56,7 @@ import {
   quitarAbono,
   vaciarFilaDeHoy,
   aplicarSondeo,
+  cambiarProfesionalDeEspera,
   type Atencion,
   type LineaDeServicio,
   type DatosSinReserva,
@@ -63,6 +67,8 @@ import {
 import { Aviso } from "@/components/panel/aviso"
 import { TableroCargando, TableroDeColumnas, type DestinoDelFoco } from "./_componentes/tablero-de-columnas"
 import { ModalAnotarSinReserva } from "./_componentes/modal-anotar-sin-reserva"
+import { ModalDeLlegada } from "./_componentes/modal-de-llegada"
+import { ModalCambiarProfesional } from "./_componentes/modal-cambiar-profesional"
 import { ModalServicios } from "./_componentes/modal-servicios"
 import { ModalCobro } from "./_componentes/modal-cobro"
 import type { PaquetesPedidos } from "./_componentes/paquetes-del-cobro"
@@ -84,6 +90,10 @@ type Despues = { tipo: "mover"; hacia: EstadoActivo } | { tipo: "cobrar" }
 
 type ModalAbierto =
   | { tipo: "anotar" }
+  /** Sala de espera: "Llegó" una reserva sin profesional pregunta con quién espera. */
+  | { tipo: "llegada"; reserva: Reserva }
+  /** Sala de espera: mover a quien espera a otro profesional. */
+  | { tipo: "cambiar-profesional"; atencion: Atencion }
   | { tipo: "servicios"; atencion: Atencion; requisito: string | null; despues: Despues | null }
   | { tipo: "cobro"; atencion: Atencion }
   /**
@@ -132,6 +142,8 @@ export default function PaginaTablero() {
   const router = useRouter()
   const actor = actorDeSesion(sesion)
   const rubro = useRubroDelPanel()
+  // Sala de espera por profesional: dueña y encargado la ven, eligen con quién espera quien llega y mueven a alguien de profesional.
+  const conSalaDeEspera = puedeCambiarDeProfesionalEnLaSala(actor)
   // Las palabras del rubro: "Tablero" / "Sala de espera", "No vino" / "No asistió", "servicio" / "prestación".
   // Memorizadas: `recargar` depende de ellas, y una copia nueva en cada dibujo la recrearía y reiniciaría el intervalo de recarga.
   const palabras = useMemo(() => vocabularioDe(rubro).palabras, [rubro])
@@ -344,7 +356,13 @@ export default function PaginaTablero() {
 
   // ─── Acciones de las tarjetas ─────────────────────────────────────────────
 
-  const llego = (reserva: Reserva) =>
+  /** La reserva llegó. Sala de espera: si no tiene profesional, antes se pregunta con quién espera. */
+  const llego = (reserva: Reserva) => {
+    if (conSalaDeEspera && reserva.profesional === null) return abrirModal({ tipo: "llegada", reserva })
+    return marcarLaLlegada(reserva)
+  }
+
+  const marcarLaLlegada = (reserva: Reserva) =>
     enTarjeta(reserva.id, async () => {
       setAviso("")
       const resultado = await marcarLlegada(reserva.id)
@@ -368,6 +386,47 @@ export default function PaginaTablero() {
           }
       )
       seguirA(atencion)
+      recargar()
+    })
+
+  /**
+   * Confirma "Llegó" desde el selector "¿Con quién espera?". `null` = "Próximo
+   * turno más rápido": el servidor elige y valida (aquí sólo se sugiere).
+   */
+  const confirmarLlegada = (reserva: Reserva, esperaConId: string | null) =>
+    desdeUnModal(async () => {
+      const resultado = await marcarLlegada(reserva.id, esperaConId)
+      if (!resultado.ok) {
+        setGuardando(false)
+        if (resultado.motivo === "desactualizada" && esperaConId === null) {
+          return tableroDesactualizado({ reservaId: reserva.id, columna: "reservas" }, frases.conRecarga(resultado.error))
+        }
+        // Con un profesional elegido, un 404 es que ya no está: se dice adentro y se puede elegir otro.
+        return setAvisoDelModal(resultado.error)
+      }
+
+      const atencion = resultado.datos
+      setTablero(
+        (previo) =>
+          previo && {
+            ...previo,
+            reservas: previo.reservas.filter((otra) => otra.id !== reserva.id),
+            atenciones: [...previo.atenciones, atencion],
+          }
+      )
+      cerrarModal()
+      seguirA(atencion)
+      recargar()
+    })
+
+  /** "Cambiar de profesional": mueve a quien espera a otra columna de la sala de espera, o la deja sin elegir. */
+  const cambiarProfesional = (atencion: Atencion, esperaConId: string | null) =>
+    desdeUnModal(async () => {
+      const resultado = await cambiarProfesionalDeEspera(atencion.id, esperaConId)
+      if (!resultado.ok) return falloEnModal(resultado, atencion)
+      ponerAtencion({ ...atencion, esperaConId: resultado.datos.esperaConId })
+      cerrarModal()
+      setFoco(tarjetaDe(atencion))
       recargar()
     })
 
@@ -745,9 +804,15 @@ export default function PaginaTablero() {
       />
 
       <div className="space-y-4 px-4 pb-8 pt-4 sm:px-6 sm:pt-6">
-        {/* La fila virtual encendida (#85): su pantalla para el televisor o la tablet del local. */}
-        {listo && (tablero.filaVirtual || puedeVaciarFila) && (
+        {/* La fila virtual encendida (#85) y la sala de espera por profesional: sus pantallas para el televisor o la tablet del local. */}
+        {listo && (tablero.filaVirtual || puedeVaciarFila || puedeVerSalaDeEspera(actor)) && (
           <div className="flex flex-wrap gap-3">
+            {puedeVerSalaDeEspera(actor) && (
+              <Link href="/dashboard/sala" className={clasesDeBoton({ variante: "secundario", tamano: "sm" })}>
+                <Users aria-hidden="true" className="size-4" strokeWidth={2} />
+                Sala de espera
+              </Link>
+            )}
             {tablero.filaVirtual && (
               <Link
                 href="/dashboard/fila"
@@ -833,6 +898,7 @@ export default function PaginaTablero() {
             onAnular={(atencion) => abrirModal({ tipo: "anular", atencion })}
             onAbonar={(atencion) => abrirModal({ tipo: "abono", atencion })}
             onQuitarAbono={quitarElAbono}
+            onCambiarProfesional={conSalaDeEspera ? (atencion) => abrirModal({ tipo: "cambiar-profesional", atencion }) : undefined}
           />
         )}
       </div>
@@ -845,9 +911,36 @@ export default function PaginaTablero() {
             eligeProfesional={puedeAsignarLineasAOtros(actor)}
             servicioObligatorio={!puedeVerTodoElTablero(actor)}
             puedeConfigurarServicios={puedeGestionarServicios(actor)}
+            conEspera={conSalaDeEspera}
             aviso={avisoDelModal}
             guardando={guardando}
             onAnotar={anotar}
+            onCerrar={cerrarModal}
+          />
+        )}
+
+        {tablero && modal?.tipo === "llegada" && (
+          <ModalDeLlegada
+            key={`llegada-${modal.reserva.id}`}
+            cliente={modal.reserva.cliente?.nombre ?? ""}
+            servicio={modal.reserva.titulo}
+            hora={formatearHora(modal.reserva.inicio)}
+            duracionMin={Math.round((new Date(modal.reserva.fin).getTime() - new Date(modal.reserva.inicio).getTime()) / 60_000)}
+            aviso={avisoDelModal}
+            guardando={guardando}
+            onConfirmar={(esperaConId) => confirmarLlegada(modal.reserva, esperaConId)}
+            onCerrar={cerrarModal}
+          />
+        )}
+
+        {tablero && modal?.tipo === "cambiar-profesional" && (
+          <ModalCambiarProfesional
+            key={`cambiar-profesional-${modal.atencion.id}`}
+            cliente={modal.atencion.cliente.nombre}
+            actualId={modal.atencion.esperaConId ?? null}
+            aviso={avisoDelModal}
+            guardando={guardando}
+            onGuardar={(esperaConId) => cambiarProfesional(modal.atencion, esperaConId)}
             onCerrar={cerrarModal}
           />
         )}

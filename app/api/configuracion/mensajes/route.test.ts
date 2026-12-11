@@ -70,7 +70,7 @@ describe("GET /api/configuracion/mensajes", () => {
         mes: "2026-10",
         total: 0,
         porCategoria: { servicio: 0, promocional: 0 },
-        porTipo: { "lista-de-espera": 0, "te-toca": 0, resena: 0, "contacto-manual": 0 },
+        porTipo: { "lista-de-espera": 0, "te-toca": 0, resena: 0, "contacto-manual": 0, recordatorio: 0, "confirmacion-de-reserva": 0 },
         porCanal: { correo: 0, whatsapp: 0, manual: 0 },
       },
     })
@@ -116,7 +116,7 @@ describe("GET /api/configuracion/mensajes", () => {
       mes: "2026-10",
       total: 5,
       porCategoria: { servicio: 1, promocional: 4 },
-      porTipo: { "lista-de-espera": 1, "te-toca": 1, resena: 2, "contacto-manual": 1 },
+      porTipo: { "lista-de-espera": 1, "te-toca": 1, resena: 2, "contacto-manual": 1, recordatorio: 0, "confirmacion-de-reserva": 0 },
       porCanal: { correo: 4, whatsapp: 0, manual: 1 },
     })
   })

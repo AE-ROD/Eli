@@ -15,6 +15,7 @@ import { SeccionHoraValle } from "./_componentes/seccion-hora-valle"
 import { SeccionMensajesAClientes } from "./_componentes/seccion-mensajes-a-clientes"
 import { SeccionWhatsapp } from "./_componentes/seccion-whatsapp"
 import { SeccionFilaVirtual } from "./_componentes/seccion-fila-virtual"
+import { SeccionSalaDeEspera } from "./_componentes/seccion-sala-de-espera"
 import { GruposDeConfiguracion, type SeccionDeConfiguracion } from "./_componentes/grupos-de-configuracion"
 import { SeccionSillones } from "./_componentes/seccion-sillones"
 import { SeccionLaboratorios } from "./_componentes/seccion-laboratorios"
@@ -37,6 +38,7 @@ import {
   esDueño,
   gestionaElNegocio,
   puedeActivarFilaVirtual,
+  puedeConfigurarSalaDeEspera,
   puedeActivarMensajesAClientes,
   puedeCambiarDePlan,
   puedeConfigurarHoraValle,
@@ -436,6 +438,11 @@ export default async function PaginaConfiguracion() {
 
   if (pagina && puedeActivarFilaVirtual(actor)) {
     secciones.push({ id: "fila-virtual", contenido: <SeccionFilaVirtual actor={actor} /> })
+  }
+
+  // La sala de espera por profesional: el enlace del televisor, sólo para la dueña (no en una clínica dental).
+  if (pagina && puedeConfigurarSalaDeEspera(actor)) {
+    secciones.push({ id: "sala-de-espera", contenido: <SeccionSalaDeEspera actor={actor} /> })
   }
 
   return (

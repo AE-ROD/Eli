@@ -9,11 +9,13 @@ import { MarcoDeModal } from "@/components/panel/marco-de-modal"
 import { CAMPO, CAMPO_CON_ERROR, ERROR_DE_CAMPO, ETIQUETA } from "@/components/panel/estilos"
 import { avisoDeLargo, lineasDesdeFilas, type FilaDeServicio } from "@/lib/acciones-del-tablero"
 import type { Resultado } from "@/lib/peticiones"
+import type { OpcionesDeEspera } from "@/lib/sala-de-espera"
 import { esRubroDental } from "@/lib/rubros"
 import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
 import {
   buscarClientes,
+  leerOpcionesDeEspera,
   type Catalogo,
   type ClienteEncontrado,
   type DatosSinReserva,
@@ -22,6 +24,7 @@ import { frasesDelTablero } from "../_frases"
 import { Aviso } from "@/components/panel/aviso"
 import { BotonesDelPie } from "./botones-del-pie"
 import { EditorDeServicios, filaVacia } from "./editor-de-servicios"
+import { ESPERA_AL_MAS_RAPIDO, SelectorDeEspera } from "./selector-de-espera"
 
 /** Lo que acepta el servidor para un cliente nuevo. */
 const LARGO_MINIMO_DEL_NOMBRE = 2
@@ -56,6 +59,8 @@ interface PropsDeModalAnotarSinReserva {
   /** El profesional anota a su nombre: sin al menos un servicio, la atención no sería de nadie. */
   servicioObligatorio: boolean
   puedeConfigurarServicios: boolean
+  /** Sala de espera: ofrece "¿Con quién espera?" (dueña y encargado, fuera de una clínica dental). */
+  conEspera?: boolean
   /** Por qué no se pudo anotar, si falló. */
   aviso: string
   guardando: boolean
@@ -73,6 +78,7 @@ export function ModalAnotarSinReserva({
   eligeProfesional,
   servicioObligatorio,
   puedeConfigurarServicios,
+  conEspera = false,
   aviso,
   guardando,
   onAnotar,
@@ -99,6 +105,20 @@ export function ModalAnotarSinReserva({
   )
   const [notas, setNotas] = useState("")
   const [intentoAnotar, setIntentoAnotar] = useState(false)
+  // Sala de espera: con quién espera. Por defecto, el más rápido; el servidor vuelve a decidir al guardar.
+  const [opcionesDeEspera, setOpcionesDeEspera] = useState<Resultado<OpcionesDeEspera> | null>(null)
+  const [espera, setEspera] = useState(ESPERA_AL_MAS_RAPIDO)
+
+  useEffect(() => {
+    if (!conEspera) return
+    let vigente = true
+    void leerOpcionesDeEspera().then((resultado) => {
+      if (vigente) setOpcionesDeEspera(resultado)
+    })
+    return () => {
+      vigente = false
+    }
+  }, [conEspera])
 
   const textoBuscado = busqueda.trim()
   const debeBuscar = modo === "existente" && !elegido && textoBuscado.length >= LETRAS_PARA_BUSCAR
@@ -174,6 +194,7 @@ export function ModalAnotarSinReserva({
       cliente: modo === "existente" && elegido ? { id: elegido.id } : { nuevo: { nombre, telefono } },
       lineas: validacionDeServicios.lineas,
       notas,
+      ...(conEspera && espera !== ESPERA_AL_MAS_RAPIDO && { esperaConId: espera }),
     })
   }
 
@@ -392,6 +413,11 @@ export function ModalAnotarSinReserva({
           />
           {mostrarErrores && errorDeServicios && <p className={ERROR_DE_CAMPO}>{errorDeServicios}</p>}
         </fieldset>
+
+        {/* ── Sala de espera: con quién espera ── */}
+        {conEspera && (
+          <SelectorDeEspera opciones={opcionesDeEspera} valor={espera} alCambiar={setEspera} deshabilitado={guardando} modo="llegada" />
+        )}
 
         {/* ── Notas ── */}
         <div>

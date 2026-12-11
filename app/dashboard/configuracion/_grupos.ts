@@ -39,6 +39,7 @@ export type AnclaDeConfiguracion =
   | "hora-valle"
   | "mensajes"
   | "fila-virtual"
+  | "sala-de-espera"
 
 export type IdDeGrupo = "horario-y-equipo" | "tu-negocio" | "catalogo-y-clinica" | "mensajes" | "mas-adelante"
 
@@ -64,6 +65,7 @@ export const NOMBRE_DE_SECCION: Readonly<Record<AnclaDeConfiguracion, string>> =
   "hora-valle": "Descuento en horas tranquilas",
   mensajes: "Mensajes a clientes",
   "fila-virtual": "Fila virtual",
+  "sala-de-espera": "Sala de espera",
 }
 
 /**
@@ -92,7 +94,7 @@ export const GRUPOS: readonly { id: IdDeGrupo; secciones: readonly AnclaDeConfig
   { id: "tu-negocio", secciones: ["pagina", "productos", "plan"] },
   { id: "catalogo-y-clinica", secciones: ["servicios", "paquetes", "sillones", "laboratorios"] },
   { id: "mensajes", secciones: ["mensajes"] },
-  { id: "mas-adelante", secciones: ["hora-valle", "por-confirmar", "fila-virtual", "zona-horaria", "plazo-de-cambios"] },
+  { id: "mas-adelante", secciones: ["hora-valle", "por-confirmar", "fila-virtual", "sala-de-espera", "zona-horaria", "plazo-de-cambios"] },
 ]
 
 /**

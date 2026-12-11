@@ -320,6 +320,11 @@ interface PropsDeTableroDeColumnas {
   /** Clínica dental: abonar a una prótesis del paciente, o quitar un abono antes de cobrar. */
   onAbonar: (atencion: Atencion) => void
   onQuitarAbono: (atencion: Atencion, linea: LineaDeServicio) => void
+  /**
+   * Sala de espera: "Cambiar de profesional" en las tarjetas en espera. Sólo
+   * lo pasa la pantalla a dueña y encargado (y no en una clínica dental).
+   */
+  onCambiarProfesional?: (atencion: Atencion) => void
 }
 
 /**
@@ -344,6 +349,7 @@ export function TableroDeColumnas({
   onAnular,
   onAbonar,
   onQuitarAbono,
+  onCambiarProfesional,
 }: PropsDeTableroDeColumnas) {
   const punteroFino = usePunteroFino()
   // "Sin paciente" en una clínica dental.
@@ -628,6 +634,14 @@ export function TableroDeColumnas({
                     onAnular={() => onAnular(atencion)}
                     onAbonar={() => onAbonar(atencion)}
                     onQuitarAbono={(linea) => onQuitarAbono(atencion, linea)}
+                    espera={
+                      onCambiarProfesional && atencion.estado === "en-espera"
+                        ? {
+                            nombre: tablero.catalogo.profesionales.find((profesional) => profesional.id === atencion.esperaConId)?.nombre ?? null,
+                            onCambiar: () => onCambiarProfesional(atencion),
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </Columna>
