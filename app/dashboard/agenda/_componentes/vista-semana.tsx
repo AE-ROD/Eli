@@ -7,9 +7,10 @@ import type { FranjaDelDia } from "@/lib/horario-de-atencion"
 import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
 import { diasSemana } from "./controles-de-agenda"
+import { MarcaAvisoNoPuedeIr } from "./marca-aviso-no-puede-ir"
 import { MarcaConfirmo } from "./marca-confirmo"
 import { estiloDeEstado } from "./estados-de-cita"
-import { aQuienBloquea, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
+import { aQuienBloquea, avisoNoPuedeIr, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
 import { frasesDeLaAgenda } from "../_frases"
 import { columnasDeSolape, rangoDeHoras, recortarAHoras, tramoDeCita, tramoEnElDia, tramosDeFranjas } from "../_disposicion"
 import { caeEnElDia, esHoyEn, horaEn } from "../_hora-del-negocio"
@@ -200,6 +201,7 @@ export function VistaSemana({
                   const estado = estiloDeEstado(cita.status, citaPorConfirmar(cita), palabras)
                   const sinProfesional = destacaSinProfesional(cita, destacarSinProfesional)
                   const confirmo = confirmoSuHora(cita)
+                  const noPuedeIr = avisoNoPuedeIr(cita)
                   const sede = sedeParaMostrar(cita, modoDeSedes)
                   const { columna, columnas } = lugares.get(cita.id) ?? { columna: 0, columnas: 1 }
                   // Sola, 4 px de cada lado; compartiendo, 2 px, que el ancho es poco.
@@ -220,7 +222,7 @@ export function VistaSemana({
                       onClick={() => onSeleccionar(cita)}
                       // Lo que la grilla dice con el lugar y el color, dicho para el lector de
                       // pantalla. Empieza por lo que se ve, para que también lo encuentre la voz.
-                      aria-label={`${nombreDeCliente(cita, palabraCliente)}, ${cita.title}, ${diaParaLeer(dia)}, de ${horaEn(cita.startTime, zona)} a ${horaEn(cita.endTime, zona)}, ${estado.texto}${confirmo ? `, ${frases.confirmo.marca}` : ""}${sede ? `, ${frases.sede.enNombreAccesible(sede)}` : ""}${sinProfesional ? `, ${frases.profesional.sinEnMedioDeFrase}` : ""}`}
+                      aria-label={`${nombreDeCliente(cita, palabraCliente)}, ${cita.title}, ${diaParaLeer(dia)}, de ${horaEn(cita.startTime, zona)} a ${horaEn(cita.endTime, zona)}, ${estado.texto}${confirmo ? `, ${frases.confirmo.marca}` : ""}${noPuedeIr ? `, ${frases.avisoNoPuedeIr.marca}` : ""}${sede ? `, ${frases.sede.enNombreAccesible(sede)}` : ""}${sinProfesional ? `, ${frases.profesional.sinEnMedioDeFrase}` : ""}`}
                       className={cn(
                         "absolute overflow-hidden rounded-[10px] border-l-[3px] px-1.5 py-1 text-left",
                         "anillo-foco transition-shadow duration-200 ease-suave hover:z-10 hover:shadow-md focus-visible:z-10",
@@ -238,6 +240,7 @@ export function VistaSemana({
                       >
                         {nombreDeCliente(cita, palabraCliente)}
                         {confirmo && <MarcaConfirmo texto={frases.confirmo.marca} className="ml-1" />}
+                        {noPuedeIr && <MarcaAvisoNoPuedeIr texto={frases.avisoNoPuedeIr.marca} className="ml-1" />}
                       </span>
                       {altura > 32 && <span className="block truncate text-xs">{cita.title}</span>}
                       {sede && altura > 48 && <span className="block truncate text-xs font-medium">{sede}</span>}

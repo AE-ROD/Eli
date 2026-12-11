@@ -210,6 +210,16 @@ export const CATALOGO: readonly PreguntaDelCatalogo[] = [
     palabrasClave: ["reprogramar", "mover", "cambiar fecha", "reagendar"],
   },
   {
+    id: "agenda-no-puede-ir",
+    area: "agenda",
+    pregunta: ({ palabras: { cliente } }) => `¿Qué pasa si ${un(cliente)} avisa que no puede ir?`,
+    respuesta: ({ palabras: { cliente, cita, profesional, tablero } }) => [
+      `Cuando ${el(cliente)} responde "No puedo ir" al recordatorio, ${el(cita)} no se cancela sola: sigue ${concordar("agendado", cita)} y queda ${concordar("marcado", cita)} con "Avisó que no puede ir" en la agenda y en ${el(comoSeccion(tablero))}. Además le llega un correo ${al(profesional)} de ${el(cita)} y al dueño.`,
+      `Tú decides: toca "Cancelar ${cita.singular}" para dejar libre el horario, o "Mantener ${el(cita)}" para quitar el aviso y dejar todo como estaba. Si ${el(cliente)} cambia de idea y confirma, el aviso se borra solo.`,
+    ],
+    palabrasClave: ["no puedo ir", "avisó", "no puede", "no va a ir", "recordatorio", "cancelar"],
+  },
+  {
     id: "agenda-profesional-ve",
     area: "agenda",
     // "¿Qué horas ve cada estilista?" se lee como reloj: en un salón se pregunta por la agenda.
@@ -477,6 +487,46 @@ export const CATALOGO: readonly PreguntaDelCatalogo[] = [
       "La atención donde vendiste el paquete es distinta: no se puede anular si ya se usó una sesión en otra atención o si el paquete se devolvió.",
     ],
     palabrasClave: ["anular", "sesión perdida", "recuperar sesión", "devolver sesión", "error", "pack"],
+    sinClinica: true,
+  },
+
+  // Sala de espera por profesional (`lib/sala-de-espera.ts`): no existe en la clínica dental.
+  {
+    id: "sala-que-es",
+    area: "tablero",
+    pregunta: ({ palabras: { profesional } }) => `¿Qué es la Sala de espera por ${profesional.singular}?`,
+    respuesta: ({ palabras: { profesional, tablero } }) => [
+      `Es una pantalla para la tele o la tablet del local. Tiene una columna por ${profesional.singular} que trabaja hoy, con la persona que está atendiendo y quiénes esperan con cada uno.`,
+      'Quien llega queda esperando con alguien: lo eliges al marcar la llegada, y si no eliges a nadie, queda en "Próximo turno". Es solo para mirar: desde la pantalla nadie puede cambiar nada.',
+      `La abren el dueño y el encargado desde el botón "Sala de espera" ${del(comoSeccion(tablero))}. Se actualiza sola cada pocos segundos. Para mover a alguien a otra columna, usa el botón de las dos flechas de su tarjeta.`,
+    ],
+    palabrasClave: ["sala de espera", "pantalla", "tele", "televisor", "tablet", "columnas", "quién espera", "fila", "kanban"],
+    sinClinica: true,
+  },
+  {
+    id: "sala-en-el-televisor",
+    area: "tablero",
+    pregunta: "¿Cómo muestro la Sala de espera en la tele del local?",
+    respuesta: () => [
+      '1. Entra a Configuración y busca "Sala de espera" (la ve solo el dueño).',
+      '2. Toca "Activar enlace" y copia el enlace que aparece. Por seguridad se muestra una sola vez.',
+      '3. Ábrelo en el navegador de la tele o la tablet y toca "Pantalla completa".',
+      'No necesita iniciar sesión, así que quien tenga el enlace ve la pantalla. Si el enlace se filtra, toca "Renovar enlace": el anterior deja de funcionar al instante. También puedes apagarlo.',
+      "La pantalla muestra el nombre con la inicial del apellido, el servicio y la hora; nunca teléfonos, correos ni precios.",
+    ],
+    palabrasClave: ["tele", "televisor", "tablet", "enlace", "compartir", "pantalla completa", "link", "renovar", "apagar", "sala de espera"],
+    sinClinica: true,
+  },
+  {
+    id: "sala-proximo-turno",
+    area: "tablero",
+    pregunta: 'Qué es "Próximo turno más rápido"',
+    respuesta: ({ palabras: { profesional } }) => [
+      `Al marcar una llegada, Eli te propone dejar a la persona con quien se libere primero. Cuenta lo que está atendiendo cada ${profesional.singular}, a quienes ya esperan con cada uno y las reservas que vienen: si alguien está libre pero tiene una reserva en 10 minutos y no alcanza a atender antes, no es el más rápido.`,
+      'Si prefieres, eliges a una persona de la lista, que muestra cuántos esperan con cada uno. Quienes se anotan solos en la fila virtual quedan en "Próximo turno" hasta que alguien los asigne, y la pantalla dice con quién pasarían.',
+      'Los tiempos son una estimación, por eso se muestran como "~15 min".',
+    ],
+    palabrasClave: ["próximo turno", "más rápido", "recomendado", "asignar", "elegir profesional", "quién atiende", "llegada", "libre"],
     sinClinica: true,
   },
 

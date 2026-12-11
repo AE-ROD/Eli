@@ -183,6 +183,8 @@ export async function GET(request: NextRequest) {
       canceladaEn: true,
       // "Confirmar mi hora": cuándo dijo la clienta que va a ir (null: todavía no).
       confirmadaPorClienteEn: true,
+      // "No puedo ir": cuándo avisó la clienta por WhatsApp (null: no avisó).
+      avisoNoPuedeIrEn: true,
       // Sólo para saber si el cliente ya llegó: una por confirmar con
       // atención viva en el Tablero ya está resuelta. No sale en la respuesta.
       visit: { select: { status: true } },

@@ -19,6 +19,13 @@ vi.mock("@/lib/rate-limit", () => ({
 const base = crearBaseFalsa()
 vi.mock("@/lib/prisma", () => ({ prisma: base.prisma }))
 
+// El correo al negocio por "No puedo ir": se mira qué se manda, sin llamar a Resend.
+const correos = vi.hoisted(() => ({ avisoNoPuedeIr: vi.fn(async (..._args: unknown[]) => null) }))
+vi.mock("@/lib/email", async (importarOriginal) => ({
+  ...(await importarOriginal<typeof import("@/lib/email")>()),
+  enviarAvisoNoPuedeIr: correos.avisoNoPuedeIr,
+}))
+
 const SECRETO = "app-secret-de-prueba"
 const VERIFY = "verify-token-de-prueba"
 const TELEFONO = "+56912345678"
@@ -38,7 +45,7 @@ function escenario(citaExtra: Registro = {}) {
       { id: "c-ajena", businessId: OTRO_NEGOCIO, name: "Ajena", phone: "+56911112222", whatsappConsentAt: new Date("2026-09-01") },
     ],
     appointment: [
-      { id: "cita-1", businessId: NEGOCIO, customerId: "c-lucia", title: "Corte", startTime: INICIO, endTime: new Date(INICIO.getTime() + 3_600_000), status: "pendiente", ...citaExtra },
+      { id: "cita-1", businessId: NEGOCIO, customerId: "c-lucia", memberId: "m-carla", title: "Corte", startTime: INICIO, endTime: new Date(INICIO.getTime() + 3_600_000), status: "pendiente", ...citaExtra },
       { id: "cita-ajena", businessId: OTRO_NEGOCIO, customerId: "c-ajena", title: "Corte", startTime: INICIO, endTime: new Date(INICIO.getTime() + 3_600_000), status: "pendiente" },
     ],
   })
@@ -91,6 +98,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(AHORA)
   mockVerificarLimite.mockResolvedValue({ permitido: true, restantes: 99 })
+  correos.avisoNoPuedeIr.mockResolvedValue(null)
   mockFetch = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.R" }] }), { status: 200 }))
   vi.stubGlobal("fetch", mockFetch)
   errores = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -289,6 +297,114 @@ describe('"No puedo ir"', () => {
     escenario({ startTime: new Date("2026-10-06T12:00:00Z") })
     await post(aviso())
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('"No puedo ir": el aviso en la cita y el correo al negocio', () => {
+  const aviso = () => avisoDeBoton(payloadDeBoton("no-voy", "cita-1")!)
+  const correosEnviados = () => correos.avisoNoPuedeIr.mock.calls.map(([datos]) => datos as Record<string, unknown>)
+
+  it("marca la cita con la hora del aviso, NO la cancela, y manda un correo al profesional y a la dueña", async () => {
+    expect((await post(aviso())).status).toBe(200)
+
+    expect(cita()).toMatchObject({ status: "pendiente", avisoNoPuedeIrEn: AHORA })
+    expect(correosEnviados().map((c) => c.emailNegocio).sort()).toEqual(["carla@uno.test", "duena@uno.test"])
+    expect(correosEnviados()[0]).toMatchObject({
+      nombreCliente: "Lucía",
+      servicio: "Corte",
+      profesional: "Carla Profesional",
+      fecha: "2026-10-07",
+      hora: "10:00",
+      enlaceDeLaAgenda: "https://eliagenda.com/dashboard/agenda?dia=2026-10-07",
+    })
+    // La respuesta a la clienta sigue como estaba.
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).text.body).toContain("Entendido, avisamos al local")
+  })
+
+  it("una sola vez por cita: si Meta reenvía o toca de nuevo, ni cambia la fecha ni se reenvía el correo", async () => {
+    await post(aviso())
+    vi.setSystemTime(new Date("2026-10-06T14:00:00.000Z"))
+    expect((await post(aviso())).status).toBe(200)
+    expect(cita().avisoNoPuedeIrEn).toEqual(AHORA)
+    expect(correos.avisoNoPuedeIr).toHaveBeenCalledTimes(2) // los 2 destinatarios de la primera vez, ninguno de la segunda
+  })
+
+  it("también llega como respuesta interactiva", async () => {
+    await post(avisoInteractivo(payloadDeBoton("no-voy", "cita-1")!))
+    expect(cita().avisoNoPuedeIrEn).toEqual(AHORA)
+  })
+
+  it("una cita confirmada por el local también se marca", async () => {
+    escenario({ status: "confirmada" })
+    await post(aviso())
+    expect(cita()).toMatchObject({ status: "confirmada", avisoNoPuedeIrEn: AHORA })
+  })
+
+  it.each(["cancelada", "completada", "no-asistio"])("una cita %s no se marca ni avisa", async (status) => {
+    escenario({ status })
+    await post(aviso())
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+  })
+
+  it("una cita que ya empezó no se marca ni avisa", async () => {
+    escenario({ startTime: new Date("2026-10-06T12:00:00Z") })
+    await post(aviso())
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+  })
+
+  it("el payload firmado de una cita de otro negocio, desde el teléfono de la clienta de ESTE, no marca nada de ninguno", async () => {
+    await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-ajena")!))
+    expect(cita("cita-ajena").avisoNoPuedeIrEn).toBeNull()
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+  })
+
+  it("cada cita avisa a SU negocio: la de otro negocio marca la suya y no la de éste", async () => {
+    await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-ajena")!, "56911112222"))
+    expect(cita("cita-ajena").avisoNoPuedeIrEn).toEqual(AHORA)
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(correosEnviados().map((c) => c.emailNegocio)).toEqual(["dueno@dos.test"])
+  })
+
+  it.each([
+    ["el id solo", () => "cita-1"],
+    ["un payload de otra acción cambiado a mano", () => payloadDeBoton("confirmo", "cita-1")!.replace(":c:", ":n:")],
+    ["un payload con el id cambiado", () => payloadDeBoton("no-voy", "cita-1")!.replace("cita-1", "cita-ajena")],
+    ["basura", () => "lo-que-sea"],
+  ])("%s: se ignora (200), no marca nada y no avisa", async (_caso, payload) => {
+    expect((await post(avisoDeBoton(payload()))).status).toBe(200)
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(cita("cita-ajena").avisoNoPuedeIrEn).toBeNull()
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+  })
+
+  it("desde otro número no marca ni avisa", async () => {
+    await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-1")!, "56900000000"))
+    expect(cita().avisoNoPuedeIrEn).toBeNull()
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+  })
+
+  it("si el correo falla, 200 igual: queda marcada y la clienta recibe su respuesta", async () => {
+    correos.avisoNoPuedeIr.mockRejectedValue(new Error("Resend caído"))
+    expect((await post(aviso())).status).toBe(200)
+    expect(cita().avisoNoPuedeIrEn).toEqual(AHORA)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("la última respuesta gana: confirmar borra el aviso, y avisar de nuevo borra la confirmación y vuelve a avisar", async () => {
+    await post(aviso())
+    expect(cita().avisoNoPuedeIrEn).toEqual(AHORA)
+
+    vi.setSystemTime(new Date("2026-10-06T14:00:00.000Z"))
+    await post(avisoDeBoton(payloadDeBoton("confirmo", "cita-1")!))
+    expect(cita()).toMatchObject({ confirmadaPorClienteEn: new Date("2026-10-06T14:00:00.000Z"), avisoNoPuedeIrEn: null })
+
+    vi.setSystemTime(new Date("2026-10-06T15:00:00.000Z"))
+    await post(aviso())
+    expect(cita()).toMatchObject({ confirmadaPorClienteEn: null, avisoNoPuedeIrEn: new Date("2026-10-06T15:00:00.000Z") })
+    expect(correos.avisoNoPuedeIr).toHaveBeenCalledTimes(4) // 2 destinatarios, dos avisos distintos
   })
 })
 

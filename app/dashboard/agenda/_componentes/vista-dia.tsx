@@ -6,7 +6,7 @@ import { ESTADOS_DE_CITA } from "@/lib/campos-del-panel"
 import { duracionParaMostrar } from "@/lib/fechas"
 import { vocabularioDe } from "@/lib/vocabulario"
 import type { FranjaDelDia } from "@/lib/horario-de-atencion"
-import { aQuienBloquea, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
+import { aQuienBloquea, avisoNoPuedeIr, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
 import { citasPorHora, rangoDeHoras, recortarAHoras, tramoDeCita, tramoEnElDia, tramosDeFranjas } from "../_disposicion"
 import { caeEnElDia, horaEn } from "../_hora-del-negocio"
 import { sedeParaMostrar } from "../_sedes"
@@ -34,6 +34,7 @@ function paraTarjeta(
     notas: cita.notes ?? undefined,
     porConfirmar: citaPorConfirmar(cita),
     confirmoLaClienta: confirmoSuHora(cita),
+    avisoNoPuedeIr: avisoNoPuedeIr(cita),
     sinProfesional: destacaSinProfesional(cita, conProfesionales),
     // Etapa 9: sólo con varias sedes; con una o ninguna, la tarjeta de siempre.
     ...(sede && { sede }),

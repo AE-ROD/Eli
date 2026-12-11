@@ -95,6 +95,7 @@ describe("GET /api/citas en una clínica dental", () => {
     expect(citas.length).toBeGreaterThan(0)
     for (const cita of citas) {
       expect(Object.keys(cita).sort()).toEqual([
+        "avisoNoPuedeIrEn",
         "canceladaEn",
         "canceladaPor",
         "clientComments",

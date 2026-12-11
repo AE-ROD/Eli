@@ -8,7 +8,7 @@
  * qué mostrar cuando algo falla.
  */
 
-import { comoTexto, diasDeLaSemanaDe, limitesDelMesDe, type UnidadDeTiempo } from "@/lib/fechas"
+import { comoTexto, deTexto, diasDeLaSemanaDe, limitesDelMesDe, type UnidadDeTiempo } from "@/lib/fechas"
 import { leerMonto, montoParaEscribir } from "@/lib/dinero"
 import { codigoDelServidor, pedir, pedirConCuerpo, conJson, type Resultado } from "@/lib/peticiones"
 import { CODIGO_CORREGIR_CON_AJUSTE } from "@/lib/bloqueos-de-dinero"
@@ -59,6 +59,8 @@ export interface Cita {
   canceladaEn?: string | null
   /** Cuándo confirmó la clienta que va a ir ("Confirmar mi hora"), ISO. Null: todavía no, o la hora cambió después. */
   confirmadaPorClienteEn?: string | null
+  /** Cuándo avisó la clienta que no puede ir ("No puedo ir" por WhatsApp), ISO. Null: no avisó. La cita sigue agendada. */
+  avisoNoPuedeIrEn?: string | null
   /** Clínica dental: el sillón de la cita (`null`, sin sillón). En otro rubro la clave no viene. */
   sillonId?: string | null
   /** Clínica dental: el sillón, con su nombre. */
@@ -109,6 +111,15 @@ export function quienCancelo(
  */
 export function confirmoSuHora(cita: Pick<Cita, "status" | "confirmadaPorClienteEn">): boolean {
   return Boolean(cita.confirmadaPorClienteEn) && cita.status !== "cancelada"
+}
+
+/**
+ * Si la clienta avisó que no puede ir ("No puedo ir" por WhatsApp) y la hora
+ * sigue agendada: para la marca "Avisó que no puede ir". Sólo pendiente o
+ * confirmada: cancelar, completar o cerrarla ya resolvió el aviso.
+ */
+export function avisoNoPuedeIr(cita: Pick<Cita, "status" | "avisoNoPuedeIrEn">): boolean {
+  return Boolean(cita.avisoNoPuedeIrEn) && (cita.status === "pendiente" || cita.status === "confirmada")
 }
 
 /**
@@ -340,7 +351,7 @@ export async function cambiarEstadoDeCita(id: string, estado: string): Promise<R
  * quién y cuándo la canceló. Lo demás (el cliente, si ya llegó, el sillón) se
  * queda como estaba: la respuesta del servidor no trae todo lo de la lista.
  */
-export function conEstadoNuevo(cita: Cita, guardada: Pick<Cita, "status" | "canceladaPor" | "canceladaEn" | "confirmadaPorClienteEn">): Cita {
+export function conEstadoNuevo(cita: Cita, guardada: Pick<Cita, "status" | "canceladaPor" | "canceladaEn" | "confirmadaPorClienteEn" | "avisoNoPuedeIrEn">): Cita {
   return {
     ...cita,
     status: guardada.status,
@@ -348,7 +359,18 @@ export function conEstadoNuevo(cita: Cita, guardada: Pick<Cita, "status" | "canc
     canceladaEn: guardada.canceladaEn ?? null,
     // Cancelarla borra la confirmación de la clienta; otro estado la deja como estaba.
     confirmadaPorClienteEn: guardada.confirmadaPorClienteEn ?? null,
+    // Cancelarla o moverla borra el aviso "No puedo ir"; otro estado lo deja como estaba.
+    avisoNoPuedeIrEn: guardada.avisoNoPuedeIrEn ?? null,
   }
+}
+
+/**
+ * "Mantener la hora": el local decide no cancelar una hora cuya clienta avisó
+ * que no puede ir. Borra el aviso; la cita sigue igual (`POST
+ * /api/citas/[id]/mantener-la-hora`).
+ */
+export async function mantenerLaHora(id: string): Promise<Resultado<{ id: string; avisoNoPuedeIrEn: null }>> {
+  return pedir(`/api/citas/${encodeURIComponent(id)}/mantener-la-hora`, "No se pudo mantener la hora", conJson("POST", {}))
 }
 
 /**
@@ -705,7 +727,18 @@ export function llegadaALaAgenda(consulta: string): { nueva: boolean; clienteId:
   const clienteId = parametros.get("cliente")?.trim() || null
   parametros.delete("nueva")
   parametros.delete("cliente")
+  parametros.delete("dia")
   return { nueva, clienteId: nueva ? clienteId : null, resto: parametros.toString() }
+}
+
+/**
+ * El día que pide la dirección al llegar a la agenda (`?dia=AAAA-MM-DD`, el
+ * botón de los correos de aviso): la fecha si existe, o `null` (sin parámetro o
+ * una fecha que no existe), y la agenda abre como siempre.
+ */
+export function diaDeLaLlegada(consulta: string): Date | null {
+  const texto = new URLSearchParams(consulta).get("dia")
+  return texto ? deTexto(texto.trim()) : null
 }
 
 /**

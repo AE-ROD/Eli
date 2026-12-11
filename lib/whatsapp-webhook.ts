@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { enviarAClientes } from "@/lib/envios-a-clientes"
 import type { ResultadoDeEnvio } from "@/lib/email"
-import { confirmarHoraDeLaCita } from "@/lib/gestion-de-cita"
+import { avisarAlNegocioQueNoPuedeIr } from "@/lib/avisos-al-negocio"
+import { avisarQueNoPuedeIr, confirmarHoraDeLaCita } from "@/lib/gestion-de-cita"
 import { enlaceDeWhatsapp } from "@/lib/pagina-del-negocio"
 import { ESTADOS_SIN_RECORDATORIO } from "@/lib/recordatorios"
 import { registrarError } from "@/lib/registro-de-errores"
@@ -22,9 +23,11 @@ import { leerPayloadDeBoton } from "@/lib/whatsapp-firma"
  *
  * - "Confirmo": marca la hora como confirmada por la clienta
  *   (`confirmarHoraDeLaCita`, idempotente). No cambia el estado de la cita.
- * - "No puedo ir": NO cancela. Responde (texto de servicio, dentro de las 24 h
- *   que abre el botón) que se avisa al local y cómo reagendar o cancelar. No
- *   hay un aviso al negocio para esto todavía: ver SIGUIENTE en el informe.
+ * - "No puedo ir": NO cancela. Deja `avisoNoPuedeIrEn` en la cita (si sigue
+ *   viva) y, sólo la primera vez, le manda un correo al profesional y a la
+ *   dueña (`avisarAlNegocioQueNoPuedeIr`, que nunca lanza). Y responde a la
+ *   clienta (texto de servicio, dentro de las 24 h que abre el botón) que se
+ *   avisa al local y cómo reagendar o cancelar.
  *
  * Meta reenvía lo que no recibe con 200: acá todo es idempotente. "Confirmo"
  * por su condición de escritura; la respuesta a "No puedo ir", porque deja una
@@ -121,6 +124,18 @@ async function atender(mensaje: MensajeDeMeta, ahora: Date): Promise<void> {
 
   // "No puedo ir": sólo se contesta por una hora que sigue viva, y una vez por cita.
   if ((ESTADOS_SIN_RECORDATORIO as readonly string[]).includes(cita.status) || cita.startTime <= ahora) return
+
+  // El aviso al negocio: se marca en la cita (acotado a su negocio) y SÓLO si
+  // esta respuesta lo puso, sale el correo. Si el correo falla, la respuesta a
+  // la clienta sale igual.
+  try {
+    if (await avisarQueNoPuedeIr(prisma, { id: cita.id, businessId: cita.businessId }, ahora)) {
+      await avisarAlNegocioQueNoPuedeIr(cita.id, cita.businessId)
+    }
+  } catch (error) {
+    registrarError("avisando al negocio de un \"No puedo ir\"", error)
+  }
+
   await enviarAClientes({
     businessId: cita.businessId,
     zona: cita.business.timezone,

@@ -4,7 +4,7 @@ import { crearBaseFalsa } from "@/pruebas/base-falsa"
 import { NEGOCIO, OTRO_NEGOCIO, atencion, datosBase } from "@/pruebas/datos"
 import { generarToken } from "@/lib/tokens"
 import { cuerpoDePrueba } from "@/pruebas/pedidos"
-import { confirmarHoraDeLaCita } from "@/lib/gestion-de-cita"
+import { avisarQueNoPuedeIr, confirmarHoraDeLaCita } from "@/lib/gestion-de-cita"
 
 /**
  * "Confirmar mi hora": la clienta avisa con un toque que va a ir. Mismo patrón
@@ -255,6 +255,63 @@ describe("la confirmación es de ESA hora: mover o cancelar la borra", () => {
     await confirmar()
     expect(await cancelar()).toBe(200)
     expect(laCita()).toMatchObject({ status: "cancelada", confirmadaPorClienteEn: null })
+  })
+})
+
+describe('el aviso "No puedo ir" es de ESA hora: reagendar o cancelar con el enlace lo borra', () => {
+  const AVISO = new Date("2030-01-02T11:00:00.000Z")
+
+  it("al reagendar", async () => {
+    escenario({ cita: { avisoNoPuedeIrEn: AVISO } })
+    expect((await reagendar("2030-01-08", "11:00")).status).toBe(200)
+    expect(laCita()).toMatchObject({ startTime: aLas("11:00", "2030-01-08"), avisoNoPuedeIrEn: null })
+  })
+
+  it("al cancelar", async () => {
+    escenario({ cita: { avisoNoPuedeIrEn: AVISO } })
+    expect(await cancelar()).toBe(200)
+    expect(laCita()).toMatchObject({ status: "cancelada", avisoNoPuedeIrEn: null })
+  })
+
+  it("confirmar con el enlace después de haber dicho que no puede: la confirmación gana y borra el aviso", async () => {
+    escenario({ cita: { avisoNoPuedeIrEn: AVISO } })
+    expect((await confirmar()).status).toBe(200)
+    expect(laCita()).toMatchObject({ confirmadaPorClienteEn: CUANDO, avisoNoPuedeIrEn: null })
+  })
+})
+
+describe("avisarQueNoPuedeIr (lo que usa la respuesta por WhatsApp)", () => {
+  const avisar = (businessId = NEGOCIO, ahora = CUANDO) => avisarQueNoPuedeIr(base.prisma as never, { id: "c-lucia", businessId }, ahora)
+
+  it("marca la cita y devuelve true sólo la primera vez (el candado del correo); la fecha de la primera se queda", async () => {
+    escenario()
+    expect(await avisar()).toBe(true)
+    expect(await avisar(NEGOCIO, new Date("2030-01-03T00:00:00.000Z"))).toBe(false)
+    expect(laCita()).toMatchObject({ status: "pendiente", avisoNoPuedeIrEn: CUANDO })
+  })
+
+  it("borra la confirmación de la clienta (la última respuesta gana)", async () => {
+    escenario({ cita: { confirmadaPorClienteEn: new Date("2030-01-01T10:00:00.000Z") } })
+    expect(await avisar()).toBe(true)
+    expect(laCita()).toMatchObject({ confirmadaPorClienteEn: null, avisoNoPuedeIrEn: CUANDO })
+  })
+
+  it("confirmar después borra el aviso", async () => {
+    escenario({ cita: { avisoNoPuedeIrEn: new Date("2030-01-01T10:00:00.000Z") } })
+    await confirmarHoraDeLaCita(base.prisma as never, { id: "c-lucia", businessId: NEGOCIO }, CUANDO)
+    expect(laCita()).toMatchObject({ confirmadaPorClienteEn: CUANDO, avisoNoPuedeIrEn: null })
+  })
+
+  it("con el negocio de otro, una cita cancelada, que ya empezó o con atención viva: false y no escribe", async () => {
+    escenario()
+    expect(await avisar(OTRO_NEGOCIO)).toBe(false)
+    expect(await avisar(NEGOCIO, aLas("10:30"))).toBe(false)
+    escenario({ cita: { status: "cancelada" } })
+    expect(await avisar()).toBe(false)
+    escenario()
+    base.reiniciar({ ...base.volcado(), visit: [atencion("v-lucia", { appointmentId: "c-lucia", status: "en-espera" })] })
+    expect(await avisar()).toBe(false)
+    expect(laCita().avisoNoPuedeIrEn).toBeNull()
   })
 })
 

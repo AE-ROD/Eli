@@ -584,6 +584,8 @@ model Appointment {
   reminderSentAt  DateTime?
   /// Cuándo la clienta confirmó que va a ir (`Confirmar mi hora`). No cambia `status`.
   confirmadaPorClienteEn DateTime?
+  /// Cuándo la clienta avisó que no puede ir (botón "No puedo ir" del recordatorio). No cancela: el negocio decide. Confirmar, reagendar o cancelar lo borra.
+  avisoNoPuedeIrEn DateTime?
 
   // La atención que nació de esta reserva, si el cliente ya llegó.
   visit Visit?

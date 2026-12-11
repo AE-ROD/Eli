@@ -160,6 +160,8 @@ export interface Reserva {
   precio: number | null
   /** Cuándo confirmó la clienta que va a ir (ISO), o `null`/ausente si todavía no ("Confirmar mi hora"). */
   confirmadaEn?: string | null
+  /** Cuándo avisó la clienta que no puede ir ("No puedo ir" por WhatsApp), ISO. `null`/ausente: no avisó. La hora sigue agendada. */
+  avisoNoPuedeIrEn?: string | null
   cliente: { id: string; nombre: string } | null
   profesional: { id: string; nombre: string } | null
 }
@@ -167,6 +169,11 @@ export interface Reserva {
 /** Si la clienta ya confirmó que va ("Confirmar mi hora"): para la marca "Confirmó" de la tarjeta. */
 export function confirmoLaClienta(reserva: Pick<Reserva, "confirmadaEn">): boolean {
   return typeof reserva.confirmadaEn === "string" && reserva.confirmadaEn !== ""
+}
+
+/** Si la clienta avisó que no puede ir ("No puedo ir" por WhatsApp): para la marca "Avisó que no puede ir" de la tarjeta. */
+export function avisoNoPuedeIr(reserva: Pick<Reserva, "avisoNoPuedeIrEn">): boolean {
+  return typeof reserva.avisoNoPuedeIrEn === "string" && reserva.avisoNoPuedeIrEn !== ""
 }
 
 export interface ServicioDelCatalogo {

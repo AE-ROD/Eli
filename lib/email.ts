@@ -137,6 +137,7 @@ type TipoCorreo =
   | "aviso-profesional"
   | "aviso-cancelada"
   | "aviso-reagendada"
+  | "aviso-no-puede-ir"
   | "recordatorio"
   | "recuperacion-contrasena"
   | "verificacion-de-correo"
@@ -839,6 +840,61 @@ export function enviarAvisoDeCambioDelCliente(datos: DatosAvisoDeCambioDelClient
     detalle,
     destacado: true,
     cierre: html`Revisa tu agenda en el panel.`,
+  })
+}
+
+export interface DatosAvisoNoPuedeIr {
+  /** El rubro del negocio (`Business.type`): las palabras del panel. Sin rubro, las de siempre. */
+  rubro?: string | null
+  emailNegocio: string
+  nombreNegocio: string
+  nombreCliente: string
+  servicio: string
+  profesional?: string | null
+  /** La fecha `AAAA-MM-DD` y la hora `HH:MM` de la cita, en el reloj del negocio. */
+  fecha: string
+  hora: string
+  /** Dónde queda la hora: si la hora tiene sede (`LugarEnElCorreo`). */
+  lugar?: LugarEnElCorreo | null
+  /** A la agenda de ese día: lo arma el servidor. */
+  enlaceDeLaAgenda: string
+}
+
+/** "viernes" de una fecha calendario "AAAA-MM-DD" (en UTC, como `fechaLegible`); vacío si no se lee. */
+function diaDeLaSemana(fechaISO: string): string {
+  const instante = new Date(fechaISO)
+  if (Number.isNaN(instante.getTime())) return ""
+  return instante.toLocaleDateString("es-CL", { timeZone: "UTC", weekday: "long" })
+}
+
+/**
+ * Aviso al negocio: la clienta respondió "No puedo ir" al recordatorio de
+ * WhatsApp. La hora NO se canceló: el correo pide decidir si se cancela o se
+ * mantiene.
+ */
+export function enviarAvisoNoPuedeIr(datos: DatosAvisoNoPuedeIr) {
+  const palabras = palabrasDelCorreo(datos.rubro)
+  const cita = palabras.citaDelPanel
+  const dia = diaDeLaSemana(datos.fecha)
+  const delDia = dia ? ` del ${dia}` : ""
+  const detalle: Array<[string, string]> = [
+    [conMayuscula(palabras.cliente.singular), datos.nombreCliente],
+    [conMayuscula(palabras.servicio.singular), datos.servicio],
+  ]
+  if (datos.profesional) detalle.push([conMayuscula(palabras.profesional.singular), datos.profesional])
+  detalle.push(["Fecha", fechaLegible(datos.fecha)], ["Hora", datos.hora])
+  conLugar(detalle, datos.lugar)
+
+  return enviar({
+    tipo: "aviso-no-puede-ir",
+    para: datos.emailNegocio,
+    asunto: asunto`${datos.nombreCliente} avisó que no puede ir a su ${cita.singular}${delDia} a las ${datos.hora}`,
+    titulo: `${conMayuscula(un(palabras.cliente))} avisó que no puede ir`,
+    intro: html`<strong>${datos.nombreCliente}</strong> respondió "No puedo ir" al recordatorio de ${laHoraDeSuCita(cita)} en <strong>${datos.nombreNegocio}</strong>.`,
+    detalle,
+    destacado: true,
+    boton: { texto: "Ver la agenda del día", enlace: datos.enlaceDeLaAgenda },
+    cierre: html`La hora sigue agendada. Decide si la cancelas o la mantienes.`,
   })
 }
 

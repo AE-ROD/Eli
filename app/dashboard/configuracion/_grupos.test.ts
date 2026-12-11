@@ -303,6 +303,22 @@ describe("grupoDeAncla", () => {
     expect(grupoDeAncla("#fila-virtual", grupos)).toBeNull()
   })
 
+  it("«Sala de espera» va en «Más adelante», después de la fila virtual, y #sala-de-espera abre ese grupo; sin la sección (profesional, clínica dental) no abre nada", () => {
+    const conSala = agruparSecciones([...DUEÑA_DE_UN_SALON, seccion("sala-de-espera")], DE_SIEMPRE)
+    expect(conSala.find((grupo) => grupo.id === "mas-adelante")?.secciones.map((s) => s.id)).toEqual([
+      "hora-valle",
+      "por-confirmar",
+      "fila-virtual",
+      "sala-de-espera",
+      "zona-horaria",
+      "plazo-de-cambios",
+    ])
+    expect(grupoDeAncla("#sala-de-espera", conSala)).toBe("mas-adelante")
+    expect(nombreDeLaSeccion("sala-de-espera", DE_SIEMPRE)).toBe("Sala de espera")
+    expect(grupoDeAncla("#sala-de-espera", agruparSecciones(PROFESIONAL, DE_SIEMPRE))).toBeNull()
+    expect(grupoDeAncla("#sala-de-espera", agruparSecciones(DUEÑA_DE_UNA_CLINICA, DE_LA_CLINICA))).toBeNull()
+  })
+
   it("un hash desconocido o vacío no abre nada", () => {
     expect(grupoDeAncla("#no-existe", grupos)).toBeNull()
     expect(grupoDeAncla("#", grupos)).toBeNull()

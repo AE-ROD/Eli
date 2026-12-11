@@ -207,6 +207,7 @@ export async function POST(request: NextRequest, contexto: Params) {
           // Y la confirmación de la clienta era de la hora de antes: la nueva
           // hay que confirmarla de nuevo.
           confirmadaPorClienteEn: null,
+          avisoNoPuedeIrEn: null,
           memberId: asignacion.memberId,
           ...(precioNuevo && { price: precioNuevo.total }),
         },

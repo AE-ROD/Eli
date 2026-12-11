@@ -1,14 +1,14 @@
 "use client"
 
 import { useId, type DragEvent } from "react"
-import { Check } from "lucide-react"
+import { CalendarX, Check } from "lucide-react"
 import { Boton } from "@/components/comunes/boton"
 import { Insignia } from "@/components/comunes/insignia"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { formatearHora } from "@/lib/fechas"
 import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
-import { confirmoLaClienta, type Reserva } from "../_datos"
+import { avisoNoPuedeIr, confirmoLaClienta, type Reserva } from "../_datos"
 import { frasesDelTablero } from "../_frases"
 import { CLASES_DE_TARJETA, MomentoDeTarjeta, NombreDeTarjeta } from "./partes-de-tarjeta"
 
@@ -67,6 +67,13 @@ export function TarjetaDeReserva({ reserva, quien, atrasada, enCurso, arrastre, 
             <span className="inline-flex h-5 items-center gap-1 rounded-full bg-lima-suave px-2 text-[11px] leading-none font-medium whitespace-nowrap text-navy">
               <Check aria-hidden="true" className="size-3 shrink-0" strokeWidth={2.25} />
               {frases.confirmo}
+            </span>
+          )}
+          {/* "No puedo ir": naranja oscuro, con ícono y texto (el color solo no se entiende). */}
+          {avisoNoPuedeIr(reserva) && (
+            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-naranja-suave px-2 text-[11px] leading-none font-semibold whitespace-nowrap text-[#9A4A00]">
+              <CalendarX aria-hidden="true" className="size-3 shrink-0" strokeWidth={2.25} />
+              {frases.avisoNoPuedeIr}
             </span>
           )}
           {atrasada && <Insignia tono="naranja">Atrasada</Insignia>}

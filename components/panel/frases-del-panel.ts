@@ -38,6 +38,8 @@ export function frasesDelPanel(palabras: PalabrasDelRubro) {
       sinProfesional: `Sin ${profesional.singular}`,
       /** La clienta confirmó con "Confirmar mi hora": la marca discreta de la tarjeta. */
       confirmo: "Confirmó",
+      /** La clienta respondió "No puedo ir" al recordatorio: la hora sigue agendada y el local decide. */
+      avisoNoPuedeIr: "Avisó que no puede ir",
     },
 
     /** Los tres primeros pasos, con las palabras del rubro de quien reserva y de lo que se ofrece. */

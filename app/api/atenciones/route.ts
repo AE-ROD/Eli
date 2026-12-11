@@ -55,6 +55,8 @@ function buscarReservas(actor: Actor, desde: Date, hasta: Date) {
       price: true,
       // "Confirmar mi hora": para la marca "Confirmó" de la tarjeta (sólo la fecha).
       confirmadaPorClienteEn: true,
+      // "No puedo ir": para la marca "Avisó que no puede ir" de la tarjeta (sólo la fecha).
+      avisoNoPuedeIrEn: true,
       customer: { select: { id: true, name: true, lastName: true } },
       member: { select: { id: true, user: { select: { name: true } } } },
     },
@@ -247,6 +249,7 @@ export async function GET(request: NextRequest) {
       servicioId: cita.serviceId,
       precio: cita.price,
       confirmadaEn: cita.confirmadaPorClienteEn,
+      avisoNoPuedeIrEn: cita.avisoNoPuedeIrEn,
       cliente: cita.customer ? { id: cita.customer.id, nombre: nombreCompletoDeCliente(cita.customer) } : null,
       profesional: cita.member ? { id: cita.member.id, nombre: cita.member.user.name } : null,
     })),

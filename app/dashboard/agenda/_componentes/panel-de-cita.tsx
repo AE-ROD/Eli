@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useSession } from "next-auth/react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Check, MessageCircle, X } from "lucide-react"
+import { CalendarX, Check, MessageCircle, X } from "lucide-react"
 import { Boton, clasesDeBoton } from "@/components/comunes/boton"
 import { BotonPrimario } from "@/components/comunes/boton-primario"
 import { CURVA, DURACION } from "@/components/movimiento/tiempos"
@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
 import {
   ESTADO_AL_REACTIVAR,
+  avisoNoPuedeIr,
   citaPorConfirmar,
   confirmoSuHora,
   destacaSinProfesional,
@@ -66,6 +67,11 @@ interface PropsDePanelDeCita {
   onCerrar: () => void
   /** Cambia el estado en el servidor. Devuelve el error, o vacío si salió bien. */
   onCambiarEstado: (id: string, estado: string) => Promise<string>
+  /**
+   * "Mantener la hora": borra el aviso "No puedo ir" de la clienta y deja la
+   * cita como estaba. Devuelve el error, o vacío si salió bien.
+   */
+  onMantenerLaHora?: (id: string) => Promise<string>
   /** Abre el modal para cambiar la fecha, la hora y (si se puede) el profesional. */
   onMover: (cita: Cita) => void
   /** La cita ya se reactivó en el servidor: la agenda la muestra con su estado nuevo. */
@@ -107,6 +113,7 @@ export function PanelDeCita({
   cita,
   onCerrar,
   onCambiarEstado,
+  onMantenerLaHora,
   onMover,
   onReactivada,
   onAsignar,
@@ -146,6 +153,8 @@ export function PanelDeCita({
   const [confirmandoCancelar, setConfirmandoCancelar] = useState(false)
   const [cancelando, setCancelando] = useState(false)
   const [errorAlCancelar, setErrorAlCancelar] = useState("")
+  // "Mantener la hora": borra el aviso "No puedo ir" sin cambiar nada más.
+  const [manteniendo, setManteniendo] = useState(false)
   // "Marcar completada" no registra el pago: se pregunta antes, y a quien
   // cobra se le ofrece cobrar en su lugar.
   const [confirmandoCompletar, setConfirmandoCompletar] = useState(false)
@@ -214,6 +223,13 @@ export function PanelDeCita({
     setConfirmandoCancelar(false)
   }
 
+  const mantener = async () => {
+    if (manteniendo || !onMantenerLaHora) return
+    setManteniendo(true)
+    await onMantenerLaHora(cita.id)
+    setManteniendo(false)
+  }
+
   const pedirCompletar = () => {
     setErrorAlCompletar("")
     setConfirmandoCompletar(true)
@@ -266,6 +282,11 @@ export function PanelDeCita({
   const puedeCancelarse =
     !cerrada && cita.status !== "completada" && cita.conAtencion !== true && (!porConfirmar || resuelve)
   const puedeConfirmarse = porConfirmar && resuelve
+  // La clienta avisó que no puede ir: el local decide cancelar (el botón de
+  // siempre) o mantener la hora, que borra el aviso. Lo ve y lo resuelve quien
+  // ve la cita: dueña, encargado y el profesional de ella.
+  const avisoDeNoPuedeIr = avisoNoPuedeIr(cita)
+  const puedeMantenerLaHora = avisoDeNoPuedeIr && onMantenerLaHora !== undefined
   // Reactivar es de dueña y encargado. Una cancelada, sólo si no empezó; el
   // servidor vuelve a mirar todo (y que no tenga una atención cobrada).
   const puedeReactivarse =
@@ -353,6 +374,7 @@ export function PanelDeCita({
   // Lo que se puede hacer con la cita. En el computador va al final del panel;
   // en el celular, fijo al pie de la hoja, a la altura del pulgar.
   const acciones = (puedeConfirmarse ||
+        puedeMantenerLaHora ||
         asigna ||
         puedeCompletarse ||
         puedeCancelarse ||
@@ -375,6 +397,11 @@ export function PanelDeCita({
         {puedeConfirmarse && (
           <Boton tamano="sm" className="w-full" onClick={() => void onCambiarEstado(cita.id, "confirmada")}>
             Confirmar reserva
+          </Boton>
+        )}
+        {puedeMantenerLaHora && (
+          <Boton tamano="sm" className="w-full" disabled={manteniendo} aria-busy={manteniendo} onClick={() => void mantener()}>
+            {frases.avisoNoPuedeIr.mantener}
           </Boton>
         )}
         {puedeReactivarse && (
@@ -493,6 +520,18 @@ export function PanelDeCita({
               <span className="inline-flex items-center gap-1.5">
                 <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
                 {frases.confirmo.detalle(diaCortoEn(cita.confirmadaPorClienteEn, zona), horaEn(cita.confirmadaPorClienteEn, zona))}
+              </span>
+            </Dato>
+          )}
+          {/* "No puedo ir": cuándo avisó la clienta, en el reloj del negocio. La hora sigue agendada. */}
+          {avisoDeNoPuedeIr && cita.avisoNoPuedeIrEn && (
+            <Dato termino={frases.avisoNoPuedeIr.termino}>
+              <span className="block text-[#9A4A00]">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <CalendarX aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
+                  {frases.avisoNoPuedeIr.detalle(diaCortoEn(cita.avisoNoPuedeIrEn, zona), horaEn(cita.avisoNoPuedeIrEn, zona))}
+                </span>
+                <span className="mt-0.5 block text-xs font-normal text-texto-2">{frases.avisoNoPuedeIr.explicacion}</span>
               </span>
             </Dato>
           )}

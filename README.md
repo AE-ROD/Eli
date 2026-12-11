@@ -796,6 +796,70 @@ SELECT
   (SELECT count(*) FROM "usuarios" WHERE "emailVerificadoEn" IS NULL) AS sin_verificar;
 ```
 
+### `20261211140000_aviso_no_puede_ir`
+
+**Antes de desplegar.** Agrega `citas."avisoNoPuedeIrEn"` (`TIMESTAMP(3)`
+nullable, sin default): cuándo la clienta respondió "No puedo ir" al
+recordatorio por WhatsApp. No cancela la cita; el panel la marca y se avisa por
+correo al profesional y a la dueña. Aditiva: no reescribe ni borra filas, no
+necesita respaldo aparte. El código viejo sigue andando con ella (no la lee).
+
+Para deshacerla (con el código viejo desplegado):
+
+```sql
+ALTER TABLE "citas" DROP COLUMN "avisoNoPuedeIrEn";
+```
+
+Para comprobarla (tiene que responder `1`):
+
+```sql
+SELECT count(*) FROM information_schema.columns
+WHERE table_name = 'citas' AND column_name = 'avisoNoPuedeIrEn';
+```
+
+### `20261211130000_sala_de_espera`
+
+**Antes de desplegar.** Sala de espera por profesional (la pantalla del
+televisor). Agrega dos columnas nullable, sin default y sin relleno:
+
+- `atenciones."esperaConId"`: con qué profesional espera la atención (`NULL` =
+  sin asignar, la columna "Próximo turno"). FK **simple** a
+  `miembros_negocio(id)` con `ON DELETE SET NULL`: una FK compuesta
+  `(id, "businessId")` con `SET NULL` anularía también `businessId`, que es
+  `NOT NULL`. Como la FK simple no ata el negocio, lo hace el trigger
+  `atenciones_espera_mismo_negocio` (rechaza un profesional de otro negocio, igual
+  que `atencion_servicios_mismo_negocio`), además de la aplicación.
+- `negocios."salaTokenHash"` (`UNIQUE`): el sha256 del token del enlace de sólo
+  lectura `/sala/[slug]/[token]`. Sólo el hash; el token en claro se muestra una
+  vez al generarlo. `NULL` = enlace apagado.
+
+Aditiva: no reescribe ni borra filas, no necesita respaldo aparte. El código
+viejo sigue andando con las columnas puestas (no las lee); el nuevo no anda sin
+ellas (el Tablero lee `esperaConId` y la sala lee `salaTokenHash`).
+
+Para deshacerla (con el código viejo desplegado; se pierde la asignación de lo
+que espera hoy y los enlaces de la sala, que la dueña genera de nuevo):
+
+```sql
+DROP TRIGGER IF EXISTS atenciones_espera_mismo_negocio ON "atenciones";
+DROP FUNCTION IF EXISTS atenciones_espera_mismo_negocio();
+ALTER TABLE "atenciones" DROP COLUMN "esperaConId";
+DROP INDEX IF EXISTS "negocios_salaTokenHash_key";
+ALTER TABLE "negocios" DROP COLUMN "salaTokenHash";
+```
+
+Para comprobarla (tiene que responder `2`, `1` y `1`: las dos columnas, el
+trigger y la FK):
+
+```sql
+SELECT
+  (SELECT count(*) FROM information_schema.columns
+   WHERE (table_name = 'atenciones' AND column_name = 'esperaConId')
+      OR (table_name = 'negocios' AND column_name = 'salaTokenHash')) AS columnas,
+  (SELECT count(*) FROM pg_trigger WHERE tgname = 'atenciones_espera_mismo_negocio') AS trigger,
+  (SELECT count(*) FROM pg_constraint WHERE conname = 'atenciones_esperaConId_fkey') AS fk;
+```
+
 ### Qué migraciones están aplicadas
 
 Sólo lectura. Responde, por lo que cada migración deja en la base, cuáles de

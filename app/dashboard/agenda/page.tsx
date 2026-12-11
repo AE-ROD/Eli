@@ -29,12 +29,14 @@ import {
   borradorParaAgendarOtra,
   citaEnBlanco,
   conEstadoNuevo,
+  diaDeLaLlegada,
   hayProfesionales,
   leerHorarioDeAtencion,
   leerProfesionales,
   leerSillones,
   leerClienteParaLaCita,
   llegadaALaAgenda,
+  mantenerLaHora,
   type Bloqueo,
   type Cita,
   type DatosDeNuevaCita,
@@ -230,6 +232,26 @@ export default function PaginaAgenda() {
     return ""
   }
 
+  /**
+   * "Mantener la hora": la clienta avisó que no puede ir y el local decide no
+   * cancelar. El servidor borra el aviso; acá se quita la marca. Devuelve el
+   * error (o vacío si salió bien), como `cambiarEstado`.
+   */
+  const mantenerLaHoraDeLaCita = async (id: string): Promise<string> => {
+    setAviso("")
+    setAvisoDelDetalle("")
+    const resultado = await mantenerLaHora(id)
+    if (!resultado.ok) {
+      setAvisoDelDetalle(resultado.error)
+      setAviso(resultado.error)
+      return resultado.error
+    }
+    const sinAviso = (cita: Cita) => (cita.id === id ? { ...cita, avisoNoPuedeIrEn: null } : cita)
+    setCitas((previas) => previas.map(sinAviso))
+    setCitaAbierta((abierta) => abierta && sinAviso(abierta))
+    return ""
+  }
+
   /** Clínica dental: el sillón ya se asignó en el servidor; la agenda y el detalle lo muestran. */
   const mostrarSillon = (id: string, sillonId: string | null, sillon: SillonDeLaCita | null) => {
     const conSillon = (cita: Cita) => (cita.id === id ? { ...cita, sillonId, sillon } : cita)
@@ -302,8 +324,16 @@ export default function PaginaAgenda() {
     if (!abrirModalAlLlegar.current) return
     abrirModalAlLlegar.current = false
     const llegada = llegadaALaAgenda(window.location.search)
-    if (!llegada.nueva) return
+    // El botón del correo "No puede ir" llega con `?dia=AAAA-MM-DD`: se abre ese día.
+    const dia = diaDeLaLlegada(window.location.search)
+    if (dia) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- la dirección sólo se lee en el navegador, al llegar
+      setFecha(dia)
+      setModo("dia")
+    }
+    if (!llegada.nueva && !dia) return
     router.replace(`${window.location.pathname}${llegada.resto ? `?${llegada.resto}` : ""}`, { scroll: false })
+    if (!llegada.nueva) return
     if (!llegada.clienteId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- la dirección sólo se lee en el navegador, al llegar
       abrirModal()
@@ -486,6 +516,7 @@ export default function PaginaAgenda() {
                 cita={citaAbierta}
                 onCerrar={() => setCitaAbierta(null)}
                 onCambiarEstado={cambiarEstado}
+                onMantenerLaHora={mantenerLaHoraDeLaCita}
                 onMover={(cita) => abrirMover(cita, false)}
                 onAsignar={(cita) => abrirMover(cita, true)}
                 onAgendarOtra={agendarOtra}

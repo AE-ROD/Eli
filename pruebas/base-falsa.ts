@@ -136,6 +136,7 @@ const POR_DEFECTO: Record<NombreDeModelo, () => Registro> = {
   appointment: () => ({
     serviceId: null,
     confirmadaPorClienteEn: null,
+    avisoNoPuedeIrEn: null,
     status: "pendiente",
     source: "panel",
     confirmacionPorFaltas: false,

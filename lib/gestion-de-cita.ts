@@ -194,13 +194,36 @@ export async function confirmarHoraDeLaCita(
 ): Promise<{ confirmadaEn: Date } | null> {
   await db.appointment.updateMany({
     where: { ...whereDeCitaConfirmable(cita, ahora), confirmadaPorClienteEn: null },
-    data: { confirmadaPorClienteEn: ahora },
+    // Confirmar después de haber dicho "No puedo ir": la última respuesta gana.
+    data: { confirmadaPorClienteEn: ahora, avisoNoPuedeIrEn: null },
   })
   const actual = await db.appointment.findFirst({
     where: whereDeCitaConfirmable(cita, ahora),
     select: { confirmadaPorClienteEn: true },
   })
   return actual?.confirmadaPorClienteEn ? { confirmadaEn: actual.confirmadaPorClienteEn } : null
+}
+
+/**
+ * "No puedo ir" (respuesta por WhatsApp al recordatorio): deja la hora en que
+ * la clienta avisó (`Appointment.avisoNoPuedeIrEn`) y borra su confirmación (la
+ * última respuesta gana). NO cancela ni cambia el `status`: el negocio decide.
+ *
+ * Idempotente: si ya había un aviso no cambia la fecha. Sólo si la cita sigue
+ * viva (pendiente o confirmada, no empezó, sin atención viva) y es de ese
+ * `businessId`. Devuelve `true` únicamente cuando ESTA llamada puso el aviso:
+ * es el candado del correo al negocio (se manda una sola vez por aviso).
+ */
+export async function avisarQueNoPuedeIr(
+  db: Pick<Prisma.TransactionClient, "appointment">,
+  cita: { id: string; businessId: string },
+  ahora: Date
+): Promise<boolean> {
+  const { count } = await db.appointment.updateMany({
+    where: { ...whereDeCitaConfirmable(cita, ahora), avisoNoPuedeIrEn: null },
+    data: { avisoNoPuedeIrEn: ahora, confirmadaPorClienteEn: null },
+  })
+  return count > 0
 }
 
 /**

@@ -509,7 +509,7 @@ export async function PUT(
         // La confirmación de la clienta era de esa hora (o de una cita que ya
         // no va): al moverla o cancelarla se borra, y la hora nueva hay que
         // confirmarla de nuevo.
-        ...((cambiaElInicio || canceladaEn) && { confirmadaPorClienteEn: null }),
+        ...((cambiaElInicio || canceladaEn) && { confirmadaPorClienteEn: null, avisoNoPuedeIrEn: null }),
         ...(datos.endTime && { endTime: new Date(datos.endTime) }),
         ...(memberId !== existente.memberId && { memberId }),
         ...(cambiaElSillon && { sillonId }),

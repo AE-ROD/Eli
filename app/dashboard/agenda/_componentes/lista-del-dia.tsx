@@ -7,12 +7,13 @@ import type { FranjaDelDia } from "@/lib/horario-de-atencion"
 import { horaAMinutos, minutosAHora } from "@/lib/horario-dia"
 import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
-import { aQuienBloquea, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
+import { aQuienBloquea, avisoNoPuedeIr, citaPorConfirmar, confirmoSuHora, destacaSinProfesional, nombreDeCliente, type Bloqueo, type Cita } from "../_datos"
 import { frasesDeLaAgenda } from "../_frases"
 import { esHoyEn, horaEn } from "../_hora-del-negocio"
 import { elementosDelDia } from "../_lista-del-dia"
 import { sedeParaMostrar } from "../_sedes"
 import { estiloDeEstado } from "./estados-de-cita"
+import { MarcaAvisoNoPuedeIr } from "./marca-aviso-no-puede-ir"
 import { MarcaConfirmo } from "./marca-confirmo"
 import { useAhora } from "./usar-ahora"
 import { useSedesDeLaAgenda } from "./sedes-de-la-agenda"
@@ -166,6 +167,7 @@ export function ListaDelDia({
                 </span>
                 <span className="block truncate text-[13px] text-texto-2">
                   {confirmoSuHora(cita) && <MarcaConfirmo texto={frases.confirmo.marca} conTexto className="mr-1.5 text-navy" />}
+                  {avisoNoPuedeIr(cita) && <MarcaAvisoNoPuedeIr texto={frases.avisoNoPuedeIr.marca} conTexto className="mr-1.5" />}
                   {detalle.join(" · ")}
                 </span>
               </span>

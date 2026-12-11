@@ -187,12 +187,12 @@ function ocupadoHastaMs(estado: EstadoDeProfesional, ahoraMs: number, promedio: 
 
 /**
  * Pone en fila a quienes esperan y, al final, a una persona nueva de
- * `duracionNueva` minutos (si se pide), respetando las reservas que todavía
+ * `nueva` (si se pide; sin duración conocida, el promedio), respetando las reservas que todavía
  * no llegaron: quien no cabe antes de una reserva pasa después de ella (la
  * reserva tiene hora, la fila no). Devuelve cuándo (ms) empieza cada uno de la
  * cola, cuándo empezaría la nueva y cuándo termina todo.
  */
-function simular(estado: EstadoDeProfesional, ahoraMs: number, promedio: number, duracionNueva: number | null) {
+function simular(estado: EstadoDeProfesional, ahoraMs: number, promedio: number, nueva?: { duracionMin: number | null }) {
   const fijas = [...estado.reservas]
     .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
     .map((reserva) => ({ inicio: reserva.inicio.getTime(), duracion: duracionDe(reserva.duracionMin, promedio) * MS_POR_MINUTO }))
@@ -215,7 +215,7 @@ function simular(estado: EstadoDeProfesional, ahoraMs: number, promedio: number,
   }
 
   const iniciosDeLaCola = estado.cola.map((persona) => colocar(duracionDe(persona.duracionMin, promedio) * MS_POR_MINUTO))
-  const inicioDeLaNueva = duracionNueva === null ? null : colocar(duracionDe(duracionNueva, promedio) * MS_POR_MINUTO)
+  const inicioDeLaNueva = nueva ? colocar(duracionDe(nueva.duracionMin, promedio) * MS_POR_MINUTO) : null
   return { iniciosDeLaCola, inicioDeLaNueva, termina: t }
 }
 
@@ -225,12 +225,12 @@ function simular(estado: EstadoDeProfesional, ahoraMs: number, promedio: number,
  * vienen en el medio.
  */
 export function tiempoLibreEn(estado: EstadoDeProfesional, ahora: Date, promedio: number): Date {
-  return new Date(simular(estado, ahora.getTime(), promedio, null).termina)
+  return new Date(simular(estado, ahora.getTime(), promedio).termina)
 }
 
 /** Cuándo empezaría a atenderse alguien que llega ahora y espera con este profesional. */
 export function inicioParaNuevo(estado: EstadoDeProfesional, ahora: Date, promedio: number, duracionNueva: number | null): Date {
-  return new Date(simular(estado, ahora.getTime(), promedio, duracionNueva).inicioDeLaNueva ?? ahora.getTime())
+  return new Date(simular(estado, ahora.getTime(), promedio, { duracionMin: duracionNueva }).inicioDeLaNueva ?? ahora.getTime())
 }
 
 /** Los minutos hasta un instante, hacia arriba a múltiplos de 5; 0 si ya es ahora. */
@@ -515,7 +515,7 @@ export function armarSala(entrada: EntradaDeSala): SalaCalculada {
     const estado = estados[indice]
     const suyas = personas.filter((persona) => columnaDe(persona) === profesional.id)
     const enSilla = suyas.find((persona) => persona.estado === "en-atencion") ?? null
-    const simulado = simular(estado, ahoraMs, promedio, null)
+    const simulado = simular(estado, ahoraMs, promedio)
     const terminaA = new Date(ocupadoHastaMs(estado, ahoraMs, promedio))
 
     const esperan = suyas.filter((persona) => persona.estado === "en-espera")

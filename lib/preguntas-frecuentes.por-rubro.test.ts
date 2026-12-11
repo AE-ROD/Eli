@@ -74,8 +74,8 @@ function comoPalabras(texto: string): string {
 describe("sin rubro: exactamente los textos de siempre", () => {
   const neutras = preguntasDelRubro(null)
 
-  it("son las mismas 63 preguntas, en el mismo orden", () => {
-    expect(PREGUNTAS_DE_SIEMPRE).toHaveLength(63)
+  it("son las mismas 67 preguntas, en el mismo orden", () => {
+    expect(PREGUNTAS_DE_SIEMPRE).toHaveLength(67)
     expect(idsDe(neutras)).toEqual(idsDe(PREGUNTAS_DE_SIEMPRE))
   })
 
@@ -113,9 +113,11 @@ describe("las palabras del rubro", () => {
   /**
    * Las que nadie puede vigilar: "hora" es también el reloj ("vale una hora",
    * "la hora de inicio"), y "negocio" es la palabra de todos los rubros (la
-   * ayuda sigue diciendo "el negocio").
+   * ayuda sigue diciendo "el negocio"). "Sala de espera" es el Tablero de la
+   * clínica dental, pero también el nombre de la pantalla del televisor en
+   * todos los demás rubros (las preguntas `sala-*`, que la clínica no ve).
    */
-  const DE_TODOS = new Set(["hora", "horas", "negocio", "negocios"])
+  const DE_TODOS = new Set(["hora", "horas", "negocio", "negocios", "sala de espera"])
 
   const propiasDe = (rubro: Rubro): string[] => {
     const palabras = vocabularioDe(rubro).palabras
@@ -595,6 +597,16 @@ const PREGUNTAS_DE_SIEMPRE: readonly PreguntaFrecuente[] = [
     palabrasClave: ["reprogramar", "mover", "cambiar fecha", "reagendar"],
   },
   {
+    id: "agenda-no-puede-ir",
+    area: "agenda",
+    pregunta: "¿Qué pasa si un cliente avisa que no puede ir?",
+    respuesta: [
+      'Cuando el cliente responde "No puedo ir" al recordatorio, la cita no se cancela sola: sigue agendada y queda marcada con "Avisó que no puede ir" en la agenda y en el Tablero. Además le llega un correo al profesional de la cita y al dueño.',
+      'Tú decides: toca "Cancelar cita" para dejar libre el horario, o "Mantener la cita" para quitar el aviso y dejar todo como estaba. Si el cliente cambia de idea y confirma, el aviso se borra solo.',
+    ],
+    palabrasClave: ["no puedo ir", "avisó", "no puede", "no va a ir", "recordatorio", "cancelar"],
+  },
+  {
     id: "agenda-profesional-ve",
     area: "agenda",
     pregunta: "¿Qué citas ve cada profesional?",
@@ -815,6 +827,41 @@ const PREGUNTAS_DE_SIEMPRE: readonly PreguntaFrecuente[] = [
       "La atención donde vendiste el paquete es distinta: no se puede anular si ya se usó una sesión en otra atención o si el paquete se devolvió.",
     ],
     palabrasClave: ["anular", "sesión perdida", "recuperar sesión", "devolver sesión", "error", "pack"],
+  },
+  {
+    id: "sala-que-es",
+    area: "tablero",
+    pregunta: "¿Qué es la Sala de espera por profesional?",
+    respuesta: [
+      "Es una pantalla para la tele o la tablet del local. Tiene una columna por profesional que trabaja hoy, con la persona que está atendiendo y quiénes esperan con cada uno.",
+      'Quien llega queda esperando con alguien: lo eliges al marcar la llegada, y si no eliges a nadie, queda en "Próximo turno". Es solo para mirar: desde la pantalla nadie puede cambiar nada.',
+      'La abren el dueño y el encargado desde el botón "Sala de espera" del Tablero. Se actualiza sola cada pocos segundos. Para mover a alguien a otra columna, usa el botón de las dos flechas de su tarjeta.',
+    ],
+    palabrasClave: ["sala de espera", "pantalla", "tele", "televisor", "tablet", "columnas", "quién espera", "fila", "kanban"],
+  },
+  {
+    id: "sala-en-el-televisor",
+    area: "tablero",
+    pregunta: "¿Cómo muestro la Sala de espera en la tele del local?",
+    respuesta: [
+      '1. Entra a Configuración y busca "Sala de espera" (la ve solo el dueño).',
+      '2. Toca "Activar enlace" y copia el enlace que aparece. Por seguridad se muestra una sola vez.',
+      '3. Ábrelo en el navegador de la tele o la tablet y toca "Pantalla completa".',
+      'No necesita iniciar sesión, así que quien tenga el enlace ve la pantalla. Si el enlace se filtra, toca "Renovar enlace": el anterior deja de funcionar al instante. También puedes apagarlo.',
+      "La pantalla muestra el nombre con la inicial del apellido, el servicio y la hora; nunca teléfonos, correos ni precios.",
+    ],
+    palabrasClave: ["tele", "televisor", "tablet", "enlace", "compartir", "pantalla completa", "link", "renovar", "apagar", "sala de espera"],
+  },
+  {
+    id: "sala-proximo-turno",
+    area: "tablero",
+    pregunta: 'Qué es "Próximo turno más rápido"',
+    respuesta: [
+      "Al marcar una llegada, Eli te propone dejar a la persona con quien se libere primero. Cuenta lo que está atendiendo cada profesional, a quienes ya esperan con cada uno y las reservas que vienen: si alguien está libre pero tiene una reserva en 10 minutos y no alcanza a atender antes, no es el más rápido.",
+      'Si prefieres, eliges a una persona de la lista, que muestra cuántos esperan con cada uno. Quienes se anotan solos en la fila virtual quedan en "Próximo turno" hasta que alguien los asigne, y la pantalla dice con quién pasarían.',
+      'Los tiempos son una estimación, por eso se muestran como "~15 min".',
+    ],
+    palabrasClave: ["próximo turno", "más rápido", "recomendado", "asignar", "elegir profesional", "quién atiende", "llegada", "libre"],
   },
 
   // ─── Clientes ──────────────────────────────────────────────────────────────

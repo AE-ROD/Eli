@@ -9,12 +9,14 @@ import { conMayuscula, vocabularioDe } from "@/lib/vocabulario"
 import type { FranjaDelDia } from "@/lib/horario-de-atencion"
 import { fechaYMinutosEn } from "@/lib/zona-horaria"
 import { estiloDeEstado } from "./estados-de-cita"
+import { MarcaAvisoNoPuedeIr } from "./marca-aviso-no-puede-ir"
 import { MarcaConfirmo } from "./marca-confirmo"
 import { useAhora } from "./usar-ahora"
 import { useZonaDelNegocio } from "./zona-del-negocio"
 import {
   aQuienBloquea,
   citaPorConfirmar,
+  avisoNoPuedeIr,
   confirmoSuHora,
   destacaSinProfesional,
   nombreDeCliente,
@@ -426,6 +428,7 @@ function BloqueDeCita({ cita, zona, desde, hasta, lugar, verPor, elegida, sinPro
   const fin = horaEn(cita.endTime, zona)
   const paciente = nombreDeCliente(cita, palabras.cliente.singular)
   const confirmo = confirmoSuHora(cita)
+  const noPuedeIr = avisoNoPuedeIr(cita)
   const odontologo = nombreDelProfesional(cita, frases.profesional.etiqueta)
   // Lo de la otra vista: por sillón, con quién; por odontólogo, en qué sillón.
   const otraColumna =
@@ -442,6 +445,7 @@ function BloqueDeCita({ cita, zona, desde, hasta, lugar, verPor, elegida, sinPro
     cita.title,
     estado.texto,
     confirmo ? frases.confirmo.marca : null,
+    noPuedeIr ? frases.avisoNoPuedeIr.marca : null,
     otraColumna,
     sede ? frases.sede.enNombreAccesible(sede) : null,
     cita.primeraVez ? frases.grilla.primeraVez : null,
@@ -487,6 +491,7 @@ function BloqueDeCita({ cita, zona, desde, hasta, lugar, verPor, elegida, sinPro
         <span className={cn("block truncate text-xs leading-4 font-medium", cita.status === "cancelada" && "line-through")}>
           <span className="tabular-nums">{inicio}</span> {paciente}
           {confirmo && <MarcaConfirmo texto={frases.confirmo.marca} className="ml-1" />}
+          {noPuedeIr && <MarcaAvisoNoPuedeIr texto={frases.avisoNoPuedeIr.marca} className="ml-1" />}
         </span>
       ) : (
         <>
@@ -500,7 +505,8 @@ function BloqueDeCita({ cita, zona, desde, hasta, lugar, verPor, elegida, sinPro
           {/* El estado en palabras va primero: en una columna angosta, lo que se corta es el motivo. */}
           <span className="block truncate text-xs leading-4">
             <span className="font-medium">{estado.texto}</span>
-            {confirmo && <MarcaConfirmo texto={frases.confirmo.marca} className="mx-1" />}· {cita.title}
+            {confirmo && <MarcaConfirmo texto={frases.confirmo.marca} className="mx-1" />}
+            {noPuedeIr && <MarcaAvisoNoPuedeIr texto={frases.avisoNoPuedeIr.marca} conTexto className="mx-1" />}· {cita.title}
             {sede && ` · ${sede}`}
           </span>
         </>

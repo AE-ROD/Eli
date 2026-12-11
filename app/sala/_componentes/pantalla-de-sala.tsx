@@ -79,37 +79,46 @@ export function PantallaDeSalaDeEspera({ fuente, volver, mensajeSiNoSirve }: Pro
   const [ahora, setAhora] = useState<Date | null>(null)
   const [qr, setQr] = useState<string | null>(null)
   const origen = useSyncExternalStore(sinSuscripcion, () => window.location.origin, () => "")
-  const reintento = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const cargar = useCallback(async () => {
+  /** Pide la sala y la muestra. Dice cómo salió: "ok", "fallo" (se reintenta) o "no-sirve" (no se insiste). */
+  const cargar = useCallback(async (): Promise<"ok" | "fallo" | "no-sirve"> => {
     const resultado = await pedirConCodigo<PantallaDeSala>(fuente, "No se pudo actualizar la sala de espera")
     if (resultado.ok) {
       setEstado({ tipo: "listo", sala: resultado.datos })
       setVueltasFallidas(0)
-      return
+      return "ok"
     }
     if (resultado.codigo === 404 || resultado.codigo === 401) {
       setEstado({ tipo: "no-sirve" })
-      return
+      return "no-sirve"
     }
     setVueltasFallidas((previas) => previas + 1)
-    // Reintenta enseguida (una sola vez por fallo); si sigue fallando, lo hace la próxima vuelta.
-    if (reintento.current) clearTimeout(reintento.current)
-    reintento.current = setTimeout(() => void cargar(), REINTENTO_MS)
+    return "fallo"
   }, [fuente])
 
   useEffect(() => {
     let vigente = true
-    const tocar = () => {
-      if (vigente) void cargar()
+    let reintento: ReturnType<typeof setTimeout> | null = null
+    let sigue = true
+    const tocar = async () => {
+      if (!vigente || !sigue) return
+      const resultado = await cargar()
+      if (!vigente) return
+      if (resultado === "no-sirve") {
+        // El enlace se renovó o se apagó, o la sesión se cerró: insistir no sirve de nada.
+        sigue = false
+        return
+      }
+      // Un fallo se reintenta enseguida, sin esperar la próxima vuelta; si sigue fallando, la vuelta siguiente lo intenta otra vez.
+      if (reintento) clearTimeout(reintento)
+      reintento = resultado === "fallo" ? setTimeout(() => void tocar(), REINTENTO_MS) : null
     }
-    tocar()
+    void tocar()
     // Con la pestaña oculta no se pide nada; al volver se actualiza en el acto.
-    const detener = iniciarSondeoVisible({ alTocar: tocar, cadaMs: SALA_CADA_MS })
+    const detener = iniciarSondeoVisible({ alTocar: () => void tocar(), cadaMs: SALA_CADA_MS })
     return () => {
       vigente = false
       detener()
-      if (reintento.current) clearTimeout(reintento.current)
+      if (reintento) clearTimeout(reintento)
     }
   }, [cargar])
 
@@ -147,7 +156,7 @@ export function PantallaDeSalaDeEspera({ fuente, volver, mensajeSiNoSirve }: Pro
   const enVivo = estado.tipo === "listo" && vueltasFallidas < VUELTAS_SIN_RESPUESTA_PARA_APAGAR
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-crema p-[0.6em] text-navy text-[clamp(12px,1.25vw,24px)]">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-crema p-[0.6em] text-navy text-[length:clamp(12px,1.25vw,24px)]">
       <div className="flex shrink-0 items-center justify-between gap-3 pb-[0.4em] print:hidden">
         {volver ? (
           <Link href={volver.href} className={cn(clasesDeBoton({ variante: "fantasma", tamano: "sm" }), "text-sm")}>

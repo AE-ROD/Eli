@@ -78,6 +78,8 @@ const SELECCION_DE_CITA_DEL_PANEL = {
   canceladaEn: true,
   // "Confirmar mi hora": cuándo dijo la clienta que va a ir (null: todavía no).
   confirmadaPorClienteEn: true,
+  // "No puedo ir": cuándo avisó la clienta por WhatsApp (null: no avisó). No cancela la cita.
+  avisoNoPuedeIrEn: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.AppointmentSelect

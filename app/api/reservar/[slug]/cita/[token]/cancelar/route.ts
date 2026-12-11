@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, contexto: Params) {
     const { count: canceladas } = await tx.appointment.updateMany({
       // Y sin atención viva: si el cliente llegó entretanto, gana la llegada.
       where: whereDeEscrituraDelEnlace(cita),
-      data: { status: "cancelada", canceladaPor: "cliente", canceladaEn: ahora, confirmadaPorClienteEn: null },
+      data: { status: "cancelada", canceladaPor: "cliente", canceladaEn: ahora, confirmadaPorClienteEn: null, avisoNoPuedeIrEn: null },
     })
     if (canceladas > 0) await soltarLoClinicoDeLaCita(tx, cita.businessId, cita.id, "cancela")
     return canceladas

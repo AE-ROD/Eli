@@ -184,6 +184,21 @@ export function frasesDeLaAgenda(palabras: PalabrasDelRubro) {
       detalle: (dia: string, horaDelDia: string): string => `Confirmó su ${cita.singular} el ${dia} a las ${horaDelDia}`,
     },
 
+    /**
+     * "No puedo ir": la clienta respondió así al recordatorio de WhatsApp. La
+     * hora NO se cancela sola: el local decide.
+     */
+    avisoNoPuedeIr: {
+      marca: "Avisó que no puede ir",
+      /** La etiqueta de la fila del detalle. */
+      termino: "Aviso",
+      detalle: (dia: string, horaDelDia: string): string => `Avisó que no puede ir el ${dia} a las ${horaDelDia}`,
+      /** Lo que significa, bajo el aviso del detalle. */
+      explicacion: `${conMayuscula(el(cita))} sigue ${concordar("agendado", cita)}. Decide si la cancelas o la mantienes.`,
+      /** El botón que borra el aviso y deja todo como estaba: "Mantener la hora" / "Mantener la cita". */
+      mantener: `Mantener ${el(cita)}`,
+    },
+
     /** "Cancelada por" / "Cancelada el": el rótulo concuerda con la reserva. */
     cancelada: {
       por: `${conMayuscula(concordar("cancelado", cita))} por`,
