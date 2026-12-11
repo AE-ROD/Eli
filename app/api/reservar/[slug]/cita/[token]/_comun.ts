@@ -42,7 +42,13 @@ const demasiadas = () => NextResponse.json({ error: MENSAJE_DEMASIADAS_SOLICITUD
 export async function abrirEnlace(
   request: NextRequest,
   { params }: Params,
-  limiteDeIp: TipoLimite
+  limiteDeIp: TipoLimite,
+  /**
+   * Si no hay una cita gestionable: una respuesta propia (p. ej. el 409 de
+   * "confirmar" para una hora que ya pasó o se canceló) en vez del 404 de
+   * siempre. `null` deja el 404.
+   */
+  siNoSirve?: (datos: { slug: string; token: string; ahora: Date }) => Promise<NextResponse | null>
 ): Promise<EnlaceAbierto | NextResponse> {
   const { slug, token } = await params
   const [porIp, porToken] = await Promise.all([
@@ -57,6 +63,8 @@ export async function abrirEnlace(
   const ahora = await horaDeLaBase(prisma)
   const cita = await leerCitaDelEnlace(prisma, slug, token, ahora)
   if (!cita) {
+    const propia = await siNoSirve?.({ slug, token, ahora })
+    if (propia) return propia
     // El mismo 404 para todo lo que no sirve, con la palabra del rubro del
     // negocio del slug (público: es el de su página). Un slug que no existe
     // lo dice con las palabras de siempre.

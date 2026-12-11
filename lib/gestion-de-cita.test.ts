@@ -9,9 +9,11 @@ import {
   leerProfesionalDelPedido,
   mensajeEnlaceInvalido,
   mensajeFueraDePlazo,
+  mensajeNoSePuedeConfirmar,
   mensajeServicioYaNoSeReserva,
   mensajeSinHorasParaReagendar,
   plazoParaQuienReserva,
+  puedeConfirmar,
   profesionalesParaMostrar,
   profesionalesQueSePuedenElegir,
   resolverProfesionalDelEnlace,
@@ -290,5 +292,37 @@ describe("resolverProfesionalDelEnlace", () => {
     expect(await resolverProfesionalDelEnlace(db, cita, ["color"], { tipo: "uno", id: "b" })).toEqual({ tipo: "ok", profesionalId: "b" })
     expect(await resolverProfesionalDelEnlace(db, cita, ["corte"], { tipo: "uno", id: "b" })).toEqual({ tipo: "no-disponible" })
     expect(await resolverProfesionalDelEnlace(db, cita, ["corte"], { tipo: "uno", id: "de-otro-negocio" })).toEqual({ tipo: "no-disponible" })
+  })
+})
+
+describe("puedeConfirmar", () => {
+  it("una pendiente o confirmada que todavía no empieza", () => {
+    expect(puedeConfirmar({ status: "pendiente", startTime: enHoras(1) }, AHORA)).toBe(true)
+    expect(puedeConfirmar({ status: "confirmada", startTime: enHoras(30) }, AHORA)).toBe(true)
+  })
+
+  it("no depende del plazo para cancelar o cambiar: faltando minutos todavía se confirma", () => {
+    const inicio = new Date(AHORA.getTime() + 5 * 60_000)
+    expect(dentroDelPlazo(inicio, 24, AHORA)).toBe(false)
+    expect(puedeConfirmar({ status: "pendiente", startTime: inicio }, AHORA)).toBe(true)
+  })
+
+  it("no una que ya empezó (ni justo ahora) o ya pasó", () => {
+    expect(puedeConfirmar({ status: "pendiente", startTime: AHORA }, AHORA)).toBe(false)
+    expect(puedeConfirmar({ status: "confirmada", startTime: enHoras(-2) }, AHORA)).toBe(false)
+  })
+
+  it.each(["cancelada", "completada", "no-asistio", "en-progreso", "otro"])("no una %s", (status) => {
+    expect(puedeConfirmar({ status, startTime: enHoras(5) }, AHORA)).toBe(false)
+  })
+})
+
+describe("mensajeNoSePuedeConfirmar", () => {
+  it("con las palabras del rubro y, si hay, el WhatsApp del negocio", () => {
+    expect(mensajeNoSePuedeConfirmar()).toBe("La cita ya pasó o se canceló, así que no hay nada que confirmar. Contacta al local.")
+    expect(mensajeNoSePuedeConfirmar("salon")).toBe("La hora ya pasó o se canceló, así que no hay nada que confirmar. Contacta al salón.")
+    expect(mensajeNoSePuedeConfirmar("odontologia", "+56912345678")).toBe(
+      "La hora ya pasó o se canceló, así que no hay nada que confirmar. Contacta a la clínica por WhatsApp al +56 9 1234 5678."
+    )
   })
 })

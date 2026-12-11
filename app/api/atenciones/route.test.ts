@@ -116,6 +116,7 @@ describe("GET /api/atenciones", () => {
       titulo: "Corte",
       servicioId: "s-corte",
       precio: 8000,
+      confirmadaEn: null,
       cliente: { id: "c-maria", nombre: "María González" },
       profesional: { id: "m-carla", nombre: "Carla Profesional" },
     })

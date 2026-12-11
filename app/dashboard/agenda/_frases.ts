@@ -173,6 +173,17 @@ export function frasesDeLaAgenda(palabras: PalabrasDelRubro) {
       ayudaDelCatalogo: (tope: number): string => `Elige hasta ${tope}, o escribe ${el(servicio)} abajo si no está en el catálogo.`,
     },
 
+    /**
+     * "Confirmar mi hora": la clienta avisó que va a ir. La marca de las tarjetas
+     * y el detalle: "Confirmó su hora el jueves 10 a las 18:20".
+     */
+    confirmo: {
+      marca: "Confirmó",
+      /** La etiqueta de la fila del detalle. */
+      termino: "Confirmación",
+      detalle: (dia: string, horaDelDia: string): string => `Confirmó su ${cita.singular} el ${dia} a las ${horaDelDia}`,
+    },
+
     /** "Cancelada por" / "Cancelada el": el rótulo concuerda con la reserva. */
     cancelada: {
       por: `${conMayuscula(concordar("cancelado", cita))} por`,

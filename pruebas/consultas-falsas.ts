@@ -137,6 +137,7 @@ export const RELACIONES: Record<NombreDeModelo, Record<string, Relacion>> = {
     visitServices: muchos("visitService", "memberId"),
     propinas: muchos("propinaDeAtencion", "memberId"),
     movimientosDeLiquidacion: muchos("movimientoDeLiquidacion", "memberId"),
+    atencionesEnEspera: muchos("visit", "esperaConId"),
   },
   customer: {
     // La ficha guarda la FK: del lado del paciente es la relación inversa (1:1).
@@ -170,6 +171,7 @@ export const RELACIONES: Record<NombreDeModelo, Record<string, Relacion>> = {
     services: muchos("visitService", "visitId"),
     payments: muchos("visitPayment", "visitId"),
     propinas: muchos("propinaDeAtencion", "visitId"),
+    esperaCon: uno("businessMember", "esperaConId"),
   },
   visitService: {
     visit: uno("visit", "visitId"),

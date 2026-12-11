@@ -50,7 +50,7 @@ export const DIAS_ENTRE_RESENAS = 90
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
 /** Los valores que aceptan los CHECKs de `envios_a_clientes`. */
-export const TIPOS_DE_ENVIO = ["lista-de-espera", "te-toca", "resena", "contacto-manual"] as const
+export const TIPOS_DE_ENVIO = ["lista-de-espera", "te-toca", "resena", "contacto-manual", "recordatorio", "confirmacion-de-reserva"] as const
 export const CANALES_DE_ENVIO = ["correo", "whatsapp", "manual"] as const
 export const CATEGORIAS_DE_ENVIO = ["servicio", "promocional"] as const
 
@@ -68,6 +68,10 @@ export const CATEGORIA_DEL_TIPO: Record<TipoDeEnvio, CategoriaDeEnvio> = {
   "te-toca": "promocional",
   resena: "promocional",
   "contacto-manual": "promocional",
+  // El recordatorio y la confirmación de una hora ya reservada son de servicio
+  // (`lib/whatsapp-envios.ts`): sólo salen por WhatsApp con consentimiento.
+  recordatorio: "servicio",
+  "confirmacion-de-reserva": "servicio",
 }
 
 /** Cuántos envíos le quedan a una corrida del cron. Se comparte entre trabajos. */
@@ -107,6 +111,8 @@ interface PedidoBase {
    * - "te-toca": `${customerId}:${fechaDeLaUltimaVisita}` (una vez por ciclo).
    * - "resena": `${customerId}:${fechaDeLaVisita}` (el tope de 90 días lo mira el trabajo).
    * - "contacto-manual": `${customerId}:${fechaDeHoy}`.
+   * - "recordatorio" y "confirmacion-de-reserva": el id de la cita (una vez por cita y tipo);
+   *   la respuesta a "No puedo ir" usa `${citaId}:no-voy` (`lib/whatsapp-webhook.ts`).
    */
   referencia: string
   customerId?: string | null

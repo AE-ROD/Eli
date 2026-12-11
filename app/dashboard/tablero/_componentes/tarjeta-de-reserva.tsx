@@ -1,13 +1,14 @@
 "use client"
 
 import { useId, type DragEvent } from "react"
+import { Check } from "lucide-react"
 import { Boton } from "@/components/comunes/boton"
 import { Insignia } from "@/components/comunes/insignia"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { formatearHora } from "@/lib/fechas"
 import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
-import type { Reserva } from "../_datos"
+import { confirmoLaClienta, type Reserva } from "../_datos"
 import { frasesDelTablero } from "../_frases"
 import { CLASES_DE_TARJETA, MomentoDeTarjeta, NombreDeTarjeta } from "./partes-de-tarjeta"
 
@@ -60,7 +61,16 @@ export function TarjetaDeReserva({ reserva, quien, atrasada, enCurso, arrastre, 
     >
       <div className="flex min-h-[22px] flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <MomentoDeTarjeta iso={reserva.inicio}>{formatearHora(reserva.inicio)}</MomentoDeTarjeta>
-        {atrasada && <Insignia tono="naranja">Atrasada</Insignia>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* "Confirmar mi hora": la clienta avisó que va. Con texto, no sólo un ícono. */}
+          {confirmoLaClienta(reserva) && (
+            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-lima-suave px-2 text-[11px] leading-none font-medium whitespace-nowrap text-navy">
+              <Check aria-hidden="true" className="size-3 shrink-0" strokeWidth={2.25} />
+              {frases.confirmo}
+            </span>
+          )}
+          {atrasada && <Insignia tono="naranja">Atrasada</Insignia>}
+        </div>
       </div>
 
       <NombreDeTarjeta id={idDelNombre} apagado={!reserva.cliente}>

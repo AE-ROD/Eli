@@ -17,6 +17,7 @@ import { nombreCompletoDeCliente } from "@/lib/nombre-de-cliente"
 import { clienteNoEliminado } from "@/lib/clientes-eliminados"
 import { telefonoChileno } from "@/lib/campos-del-panel"
 import { EN_EL_EQUIPO } from "@/lib/equipo-activo"
+import { resolverEspera } from "@/lib/sala-de-espera-servidor"
 
 /**
  * Traba la fila del cliente hasta que termine la transacción (`FOR UPDATE`).
@@ -84,6 +85,12 @@ export const llegadaConReservaSchema = z.object({
     .string()
     .transform((zona) => (esZonaHorariaValida(zona) ? zona : undefined))
     .optional(),
+  /**
+   * Con quién espera (sala de espera). Sin él (o `null`), el servidor decide:
+   * el profesional de la reserva o el que se libera primero. Se valida contra
+   * el negocio (404 si es de otro, 400 si no atiende): `resolverEspera`.
+   */
+  esperaConId: z.string().min(1).max(100).nullish(),
 })
 
 export type LlegadaConReserva = z.infer<typeof llegadaConReservaSchema>
@@ -102,6 +109,8 @@ export const llegadaSinReservaSchema = z
       .optional(),
     lineas: lineasPedidasSchema.optional(),
     notas: z.string().max(1000).optional(),
+    /** Con quién espera (sala de espera); sin él, el servidor decide. Ver `llegadaConReservaSchema`. */
+    esperaConId: z.string().min(1).max(100).nullish(),
   })
   .refine((datos) => !!datos.clienteId !== !!datos.clienteNuevo, {
     message: "Indica un cliente existente o uno nuevo, uno de los dos",
@@ -248,13 +257,14 @@ function esDeHoy(inicio: Date, ahora: Date, zona: string | undefined): boolean {
  * 404 igual que una que no existe. Y tiene que ser de hoy (`esDeHoy`): una de
  * otro día no está llegando, es un clic en la tarjeta equivocada.
  */
-export async function registrarLlegada(actor: Actor, usuarioId: string | null, { citaId, zona }: LlegadaConReserva) {
+export async function registrarLlegada(actor: Actor, usuarioId: string | null, { citaId, zona, esperaConId: pedida }: LlegadaConReserva) {
   const cita = await prisma.appointment.findFirst({
     where: whereDeAgenda(actor, { id: citaId }),
     select: {
       id: true,
       status: true,
       startTime: true,
+      endTime: true,
       title: true,
       price: true,
       serviceId: true,
@@ -289,6 +299,13 @@ export async function registrarLlegada(actor: Actor, usuarioId: string | null, {
 
   const lineas = await lineasDeLaReserva(actor, cita)
 
+  // Con quién espera: el que eligieron, el de la reserva o el que se libera primero. Antes de abrir la transacción.
+  const esperaConId = await resolverEspera(actor, {
+    esperaConId: pedida,
+    profesionalDeLaReserva: cita.memberId,
+    duracionMin: Math.round((cita.endTime.getTime() - cita.startTime.getTime()) / 60_000),
+  })
+
   try {
     return await prisma.$transaction(async (tx) => {
       // El nombre que se copia es el de ahora, con la fila trabada
@@ -311,6 +328,7 @@ export async function registrarLlegada(actor: Actor, usuarioId: string | null, {
           customerName: nombre,
           appointmentId: cita.id,
           createdById: usuarioId,
+          esperaConId,
           ...(lineas && { services: { create: lineas } }),
         },
         select: seleccionDeAtencion(actor),
@@ -351,6 +369,9 @@ export async function anotarSinReserva(actor: Actor, usuarioId: string | null, d
     throw new ErrorDeAtencion(400, "Agrega el servicio que vas a hacer: la atención queda a tu nombre.")
   }
 
+  // Con quién espera: el que eligieron o el que se libera primero. Antes de abrir la transacción.
+  const esperaConId = await resolverEspera(actor, { esperaConId: datos.esperaConId })
+
   return prisma.$transaction(async (tx) => {
     // `clienteId` se comprueba antes de ir a la consulta y no se confía en el
     // `refine` del esquema: un `id: undefined` Prisma lo ignora, y la consulta
@@ -383,6 +404,7 @@ export async function anotarSinReserva(actor: Actor, usuarioId: string | null, d
         customerName: nombreCompletoDeCliente(cliente),
         notes: datos.notas || null,
         createdById: usuarioId,
+        esperaConId,
         ...(lineas.length > 0 && { services: { create: lineas } }),
       },
       select: seleccionDeAtencion(actor),

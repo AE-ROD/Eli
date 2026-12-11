@@ -136,6 +136,91 @@ export function mensajeSinHorasParaReagendar(rubro?: string | null, whatsapp?: s
   return `No hay horas para reagendar por acá. ${contactaAlLocal(rubro, whatsapp)}`
 }
 
+/**
+ * Lo que se le dice a quien abre el enlace de una hora que ya no se puede
+ * confirmar (ya pasó, se canceló o el local la cerró): "La cita ya pasó o se
+ * canceló, así que no hay nada que confirmar. Contacta al local." (con
+ * WhatsApp, también el número).
+ */
+export function mensajeNoSePuedeConfirmar(rubro?: string | null, whatsapp?: string | null): string {
+  const { cita } = palabrasDeLaReserva(rubro)
+  return `${conMayuscula(el(cita))} ya pasó o se canceló, así que no hay nada que confirmar. ${contactaAlLocal(rubro, whatsapp)}`
+}
+
+/**
+ * Si la clienta puede confirmar su hora: pendiente o confirmada y que todavía
+ * no empieza. NO depende del plazo para cancelar o cambiar (confirmar que va a
+ * ir sirve hasta el último minuto). Pura.
+ */
+export function puedeConfirmar(cita: { status: string; startTime: Date }, ahora: Date): boolean {
+  return esGestionable(cita, ahora)
+}
+
+/**
+ * El `where` de las citas que se pueden confirmar: de ese negocio, en estado
+ * gestionable, que todavía no empezaron y sin atención viva (si la clienta ya
+ * llegó, no hay nada que confirmar).
+ */
+function whereDeCitaConfirmable(cita: { id: string; businessId: string }, ahora: Date): Prisma.AppointmentWhereInput {
+  return {
+    id: cita.id,
+    businessId: cita.businessId,
+    status: { in: [...ESTADOS_GESTIONABLES] },
+    startTime: { gt: ahora },
+    AND: [SIN_ATENCION_VIVA],
+  }
+}
+
+/**
+ * "Confirmar mi hora": deja la hora en que la clienta dijo que va a ir
+ * (`Appointment.confirmadaPorClienteEn`). NO cambia el `status`: la confirmación
+ * de la clienta y la del local son cosas distintas.
+ *
+ * Idempotente: si ya estaba confirmada no escribe nada y devuelve la fecha de
+ * la primera vez (confirmar dos veces ni cambia la fecha ni da error). Acotada
+ * por negocio (`businessId`) y por `puedeConfirmar` al escribir. Devuelve
+ * `null` si la cita no existe en ese negocio o ya no se puede confirmar
+ * (cancelada, pasada, con atención viva).
+ *
+ * Es lo que llaman el enlace de la clienta (`POST …/cita/[token]/confirmar`, que
+ * ya verificó token y slug) y la respuesta por WhatsApp (que ya identificó la
+ * cita y su negocio): quien llama es responsable de haber resuelto a QUÉ cita
+ * pertenece el pedido; acá se re-verifica que sea del `businessId` dado.
+ */
+export async function confirmarHoraDeLaCita(
+  db: Pick<Prisma.TransactionClient, "appointment">,
+  cita: { id: string; businessId: string },
+  ahora: Date
+): Promise<{ confirmadaEn: Date } | null> {
+  await db.appointment.updateMany({
+    where: { ...whereDeCitaConfirmable(cita, ahora), confirmadaPorClienteEn: null },
+    data: { confirmadaPorClienteEn: ahora },
+  })
+  const actual = await db.appointment.findFirst({
+    where: whereDeCitaConfirmable(cita, ahora),
+    select: { confirmadaPorClienteEn: true },
+  })
+  return actual?.confirmadaPorClienteEn ? { confirmadaEn: actual.confirmadaPorClienteEn } : null
+}
+
+/**
+ * Lo que el enlace sabe de una hora que ya no se puede gestionar (por hash y
+ * slug, sin mirar estado ni hora): sólo para decirle a quien tiene el enlace
+ * POR QUÉ no se puede confirmar. `null` si el token no tiene forma de token o
+ * no es de una cita de ese negocio.
+ */
+export async function leerCitaDelEnlaceSinFiltros(
+  db: Pick<Prisma.TransactionClient, "appointment">,
+  slug: string,
+  token: string
+): Promise<{ status: string; startTime: Date; business: { type: string; whatsapp: string | null } } | null> {
+  if (!esTokenConForma(token)) return null
+  return db.appointment.findFirst({
+    where: { manageTokenHash: hashDeToken(token), business: { slug } },
+    select: { status: true, startTime: true, business: { select: { type: true, whatsapp: true } } },
+  })
+}
+
 /** El `where` de la cita del enlace: hash del token, negocio del slug, estado gestionable y sin atención viva. */
 export function whereDeCitaPorToken(slug: string, token: string): Prisma.AppointmentWhereInput {
   return {
@@ -186,6 +271,8 @@ const SELECCION = {
   // Sólo nombre, dirección y comuna: nada interno.
   sedeId: true,
   sede: { select: SELECCION_DE_LA_SEDE_DE_LA_CITA },
+  // "Confirmar mi hora": cuándo dijo la clienta que va a ir (null: todavía no).
+  confirmadaPorClienteEn: true,
   customer: { select: { name: true, lastName: true } },
   member: { select: { user: { select: { name: true } } } },
   service: { select: { id: true, name: true, duration: true, active: true } },

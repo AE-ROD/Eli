@@ -6,6 +6,7 @@ import {
   anularAtencion,
   aplicarSondeo,
   buscarClientes,
+  confirmoLaClienta,
   cobroPedidoEnLaDireccion,
   destinoDelCobro,
   direccionParaCobrar,
@@ -332,5 +333,13 @@ describe("cobrar desde la agenda", () => {
       expect(destinoDelCobro(tablero, "cita-cobrada").tipo).toBe("cobrada")
       expect(destinoDelCobro(tablero, "de-otro-dia")).toEqual({ tipo: "no-esta" })
     })
+  })
+})
+
+describe("confirmoLaClienta: la marca 'Confirmó' de Reservas de hoy", () => {
+  it("sólo con la fecha en que confirmó; sin ella, o sin la clave (el sondeo viejo), no", () => {
+    expect(confirmoLaClienta({ confirmadaEn: "2026-10-05T21:20:00.000Z" })).toBe(true)
+    expect(confirmoLaClienta({ confirmadaEn: null })).toBe(false)
+    expect(confirmoLaClienta({})).toBe(false)
   })
 })

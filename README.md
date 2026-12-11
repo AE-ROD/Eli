@@ -29,6 +29,8 @@ Necesita un `.env` con:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Rate limiting. En desarrollo, sin esto queda desactivado. **En producción es obligatorio:** sin él el límite falla cerrado y todo endpoint responde 429. |
 | `CRON_SECRET` | Protege los crons (recordatorios y correos del ciclo de prueba). |
 | `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` | Fotos (logo, portada y foto de cada integrante): Cloudflare R2, accedido sólo desde el servidor. Son las cuatro juntas: el ID de la cuenta, la llave y el secreto de un token S3 con permiso sobre ese bucket, y el nombre del bucket (privado). **Sin ellas, en producción las fotos no están disponibles:** subir una responde 503, las páginas muestran las iniciales y nada más se rompe. En desarrollo, sin ellas las fotos se guardan en una carpeta temporal del sistema (`eli-fotos`). |
+| `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_APP_SECRET` / `WHATSAPP_VERIFY_TOKEN` | WhatsApp Business Platform (Cloud API de Meta), un solo número de Eli para todos los negocios; sólo en el servidor. El id del número, el token permanente de un usuario del sistema, el app secret (firma el webhook y los botones) y el token que se elige para el apretón de manos del webhook (`/api/whatsapp/webhook`). Son las cuatro juntas y **opcionales: sin alguna, WhatsApp queda apagado** (no se manda nada, el webhook responde 404, la tarjeta de Configuración dice que Eli lo está conectando) y los recordatorios siguen saliendo por correo. Paso a paso en `docs/whatsapp-plantillas.md`. |
+| `WHATSAPP_GRAPH_VERSION` | Opcional. Versión de la Graph API de Meta; por defecto `v21.0`. |
 
 ## Comandos
 

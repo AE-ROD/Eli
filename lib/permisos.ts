@@ -327,6 +327,21 @@ export const puedeAnotarSinReserva = (actor: Actor | null): boolean =>
  */
 export const puedeVerAnuladas = puedeVerIngresosDelNegocio
 
+/**
+ * "Para el contador" (Reportes): el resumen del mes y las planillas de lo
+ * cobrado y de las devoluciones. Es facturación del negocio, así que lo ve
+ * quien ve los ingresos: dueña y encargado.
+ */
+export const puedeVerResumenParaElContador = puedeVerIngresosDelNegocio
+
+/**
+ * Lo que se le pagó a cada profesional, dentro de "Para el contador" (el
+ * resumen y la planilla de pagos a profesionales). Sólo la dueña: es lo que
+ * gana cada persona del equipo, y el encargado no define cuánto cobra cada
+ * uno. (La pantalla de Liquidaciones, en cambio, la ve también el encargado.)
+ */
+export const puedeVerPagosAlEquipoParaElContador = esDueño
+
 /** Cita sobre la que se decide algo, ya leída. */
 export interface CitaDelNegocio {
   businessId: string
@@ -520,6 +535,14 @@ export const puedeActivarMensajesAClientes = esDueño
 /** Ver los interruptores y el contador "Mensajes de este mes". Dueña y encargado. */
 export const puedeVerMensajesAClientes = gestionaElNegocio
 
+/**
+ * Ver la tarjeta "WhatsApp" de Configuración › Mensajes a clientes: si Eli
+ * tiene WhatsApp prendido y cuántos mensajes lleva el mes frente a los que
+ * incluye el plan. Sólo la dueña: los mensajes los paga Eli por su plan y es
+ * ella quien contrata; el encargado y el profesional no la ven.
+ */
+export const puedeVerWhatsappDelNegocio = esDueño
+
 /** El enlace de reseñas de Google es parte de la página del negocio. */
 export const puedeEditarEnlaceDeResenas = puedeEditarPaginaDelNegocio
 
@@ -589,6 +612,24 @@ export const puedeVerPantallaDeFila = (actor: Actor | null): boolean => gestiona
  * profesional no: la fila es de todo el negocio. Falla cerrado.
  */
 export const puedeVaciarFilaVirtual = (actor: Actor | null): boolean => gestionaElNegocio(actor) && !esClinicaDental(actor)
+
+// ─── Sala de espera por profesional ──────────────────────────────────────────
+//
+// Una pantalla de sólo lectura para el televisor: una columna por profesional
+// con quien espera con cada uno. Verla y mover a alguien de profesional es
+// operación (dueña y encargado, como la pantalla de la fila); generar, renovar
+// o apagar el enlace que se pone en el televisor es de la dueña, porque ese
+// enlace muestra el local sin sesión. Como la fila virtual, no existe en una
+// clínica dental (`rubroOfreceSalaDeEspera`). Todo falla cerrado.
+
+/** La pantalla de la sala de espera dentro del panel, y sus datos con sesión. Dueña y encargado. */
+export const puedeVerSalaDeEspera = (actor: Actor | null): boolean => gestionaElNegocio(actor) && !esClinicaDental(actor)
+
+/** "Cambiar de profesional" a quien espera, y elegir con quién espera al llegar. Dueña y encargado. */
+export const puedeCambiarDeProfesionalEnLaSala = puedeVerSalaDeEspera
+
+/** Generar, renovar y apagar el enlace de sólo lectura del televisor. Sólo la dueña, y no en una clínica dental. */
+export const puedeConfigurarSalaDeEspera = (actor: Actor | null): boolean => esDueño(actor) && !esClinicaDental(actor)
 
 // ─── Planes y sedes (etapa 9) ────────────────────────────────────────────────
 //
@@ -675,6 +716,9 @@ export const rubroOfreceHoraValle = (rubro: unknown): boolean => !esRubroDental(
 
 /** El rubro tiene fila virtual. Todos menos la clínica dental. */
 export const rubroOfreceFilaVirtual = (rubro: unknown): boolean => !esRubroDental(rubro)
+
+/** El rubro tiene sala de espera por profesional (la pantalla del televisor). Todos menos la clínica dental. */
+export const rubroOfreceSalaDeEspera = (rubro: unknown): boolean => !esRubroDental(rubro)
 
 /**
  * Si una pantalla muestra la línea "Propinas" de un resumen de dinero (la

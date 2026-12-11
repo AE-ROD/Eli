@@ -36,6 +36,8 @@ export interface CitaDelEnlace {
   fecha: string
   hora: string
   zona: string
+  /** Cuándo confirmó la clienta que va a ir (ISO), o `null` si todavía no. */
+  confirmadaEn: string | null
   plazoHoras: number
   sePuedeCambiar: boolean
   sePuedeReagendar: boolean
@@ -125,6 +127,12 @@ export async function leerHorasParaReagendar(
 export async function cancelarCita(slug: string, token: string, rubro?: string | null): Promise<Resultado> {
   const siFalla = `${frasesDeLaGestion(rubro).errores.cancelar}. Vuelve a intentar en un minuto.`
   return conMensajeClaro(await pedir(ruta(slug, token, "/cancelar"), siFalla, { method: "POST" }), siFalla)
+}
+
+/** "Confirmar mi hora": un toque, sin cuerpo. Repetirlo no da error (el servidor es idempotente). */
+export async function confirmarHora(slug: string, token: string, rubro?: string | null): Promise<Resultado<{ confirmadaEn: string }>> {
+  const siFalla = `${frasesDeLaGestion(rubro).errores.confirmar}. Vuelve a intentar en un minuto.`
+  return conMensajeClaro(await pedir<{ confirmadaEn: string }>(ruta(slug, token, "/confirmar"), siFalla, { method: "POST" }), siFalla)
 }
 
 export async function reagendarCita(

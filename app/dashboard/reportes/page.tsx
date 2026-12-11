@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useSession } from "next-auth/react"
 import { AnimatePresence } from "framer-motion"
-import { RefreshCw } from "lucide-react"
+import { FileText, RefreshCw } from "lucide-react"
 import { BarraSuperior } from "@/components/panel/barra-superior"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { Boton } from "@/components/comunes/boton"
@@ -321,7 +321,13 @@ export default function PaginaReportes() {
 
       <div className="space-y-4 px-4 pb-8 pt-4 sm:px-6 sm:pt-6 escritorio:space-y-6">
         {verAnuladas && (
-          <SelectorDeVista idBase={idBase} idDelPanel={idDelPanel} vista={vistaVisible} onCambiar={cambiarVista} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SelectorDeVista idBase={idBase} idDelPanel={idDelPanel} vista={vistaVisible} onCambiar={cambiarVista} />
+            {/* Resumen del mes y planillas para el contador: el mismo permiso que ve los ingresos. */}
+            <Boton href="/dashboard/reportes/contador" variante="secundario" tamano="sm" icono={<FileText />}>
+              Para el contador
+            </Boton>
+          </div>
         )}
 
         <div

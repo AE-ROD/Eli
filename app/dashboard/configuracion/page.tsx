@@ -13,6 +13,7 @@ import { SeccionPlazoDeCambios } from "./_componentes/seccion-plazo-de-cambios"
 import { SeccionPorConfirmar } from "./_componentes/seccion-por-confirmar"
 import { SeccionHoraValle } from "./_componentes/seccion-hora-valle"
 import { SeccionMensajesAClientes } from "./_componentes/seccion-mensajes-a-clientes"
+import { SeccionWhatsapp } from "./_componentes/seccion-whatsapp"
 import { SeccionFilaVirtual } from "./_componentes/seccion-fila-virtual"
 import { GruposDeConfiguracion, type SeccionDeConfiguracion } from "./_componentes/grupos-de-configuracion"
 import { SeccionSillones } from "./_componentes/seccion-sillones"
@@ -413,18 +414,22 @@ export default async function PaginaConfiguracion() {
     secciones.push({
       id: "mensajes",
       contenido: (
-        <SeccionMensajesAClientes
-          inicial={{
-            interruptores: {
-              listaDeEsperaActiva: pagina.listaDeEsperaActiva,
-              avisoDeVueltaActivo: pagina.avisoDeVueltaActivo,
-              pideResenas: pagina.pideResenas,
-            },
-            tieneEnlaceDeResenas: esEnlaceDeResenasValido(pagina.enlaceResenas),
-            puedeCambiar: puedeActivarMensajesAClientes(actor),
-            mes: mensajesDelMes,
-          }}
-        />
+        <>
+          <SeccionMensajesAClientes
+            inicial={{
+              interruptores: {
+                listaDeEsperaActiva: pagina.listaDeEsperaActiva,
+                avisoDeVueltaActivo: pagina.avisoDeVueltaActivo,
+                pideResenas: pagina.pideResenas,
+              },
+              tieneEnlaceDeResenas: esEnlaceDeResenasValido(pagina.enlaceResenas),
+              puedeCambiar: puedeActivarMensajesAClientes(actor),
+              mes: mensajesDelMes,
+            }}
+          />
+          {/* Sólo la dueña (`puedeVerWhatsappDelNegocio`): devuelve null al resto. */}
+          <SeccionWhatsapp actor={actor} />
+        </>
       ),
     })
   }

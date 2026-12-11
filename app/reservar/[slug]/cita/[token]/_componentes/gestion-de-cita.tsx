@@ -21,6 +21,7 @@ import { frasesDeLaGestion } from "../../../_frases"
 import { FRASES_DE_LAS_SEDES } from "../../../_frases-de-sedes"
 import {
   cancelarCita,
+  confirmarHora,
   leerCita,
   leerHorasParaReagendar,
   reagendarCita,
@@ -199,6 +200,16 @@ export function GestionDeCita({
     titulo.current?.focus()
   }
 
+  // "Confirmar mi hora": un toque. Repetirlo no cambia nada (el servidor guarda la primera vez).
+  const confirmar = async () => {
+    setTrabajando(true)
+    setError("")
+    const resultado = await confirmarHora(slug, token, rubro)
+    setTrabajando(false)
+    if (!resultado.ok) return setError(resultado.error)
+    setVista({ tipo: "cita", cita: { ...cita, confirmadaEn: resultado.datos.confirmadaEn } })
+  }
+
   const reagendar = async () => {
     setTrabajando(true)
     setError("")
@@ -216,6 +227,8 @@ export function GestionDeCita({
         fecha: resultado.datos.fecha,
         hora: resultado.datos.hora,
         profesional: resultado.datos.profesional ?? cita.profesional,
+        // La hora nueva hay que confirmarla de nuevo.
+        confirmadaEn: null,
         precio: resultado.datos.precio ?? cita.precio,
       },
     })
@@ -283,6 +296,16 @@ export function GestionDeCita({
             {aviso}
           </p>
         )}
+
+        {/* Arriba de las demás acciones, y también fuera de plazo: confirmar no depende de poder cambiar. */}
+        <ConfirmarMiHora
+          confirmada={cita.confirmadaEn !== null}
+          dia={diaParaLeer(cita.fecha)}
+          hora={cita.hora}
+          frases={frases.confirmar}
+          trabajando={trabajando}
+          onConfirmar={confirmar}
+        />
 
         {!cita.sePuedeCambiar ? (
           <div className="mt-6">
@@ -406,6 +429,44 @@ export function GestionDeCita({
         )}
       </Tarjeta>
     </>
+  )
+}
+
+/**
+ * "Confirmar mi hora", arriba de cancelar y cambiar: sin confirmar, la pregunta y
+ * un botón grande; ya confirmada, el "¡Listo!" con el día y la hora (en una región
+ * `status`, para que el lector de pantalla lo anuncie).
+ */
+export function ConfirmarMiHora({
+  confirmada,
+  dia,
+  hora,
+  frases,
+  trabajando,
+  onConfirmar,
+}: {
+  confirmada: boolean
+  dia: string
+  hora: string
+  frases: ReturnType<typeof frasesDeLaGestion>["confirmar"]
+  trabajando: boolean
+  onConfirmar: () => void
+}) {
+  if (confirmada) {
+    return (
+      <p role="status" className="mt-6 flex items-start gap-3 rounded-campo bg-azul-suave px-4 py-3 text-navy">
+        <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <span className="font-medium">{frases.listo(dia, hora)}</span>
+      </p>
+    )
+  }
+  return (
+    <div className="mt-6 rounded-panel bg-superficie p-5 squircle sm:p-6">
+      <p className="font-medium text-navy">{frases.pregunta}</p>
+      <Boton tamano="lg" icono={<Check />} cargando={trabajando} onClick={onConfirmar} className="mt-4 w-full">
+        {frases.boton}
+      </Boton>
+    </div>
   )
 }
 

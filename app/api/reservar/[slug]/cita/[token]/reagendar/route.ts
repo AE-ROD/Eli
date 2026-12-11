@@ -204,6 +204,9 @@ export async function POST(request: NextRequest, contexto: Params) {
           // A la hora nueva le corresponde su propio recordatorio: el de la
           // hora anterior (si ya salió) no la cubre.
           reminderSentAt: null,
+          // Y la confirmación de la clienta era de la hora de antes: la nueva
+          // hay que confirmarla de nuevo.
+          confirmadaPorClienteEn: null,
           memberId: asignacion.memberId,
           ...(precioNuevo && { price: precioNuevo.total }),
         },

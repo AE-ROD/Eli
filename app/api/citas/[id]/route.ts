@@ -506,6 +506,10 @@ export async function PUT(
         // anterior (si ya salió) no la cubre, y el cron sólo manda a las que
         // no lo tienen marcado.
         ...(cambiaElInicio && { reminderSentAt: null }),
+        // La confirmación de la clienta era de esa hora (o de una cita que ya
+        // no va): al moverla o cancelarla se borra, y la hora nueva hay que
+        // confirmarla de nuevo.
+        ...((cambiaElInicio || canceladaEn) && { confirmadaPorClienteEn: null }),
         ...(datos.endTime && { endTime: new Date(datos.endTime) }),
         ...(memberId !== existente.memberId && { memberId }),
         ...(cambiaElSillon && { sillonId }),

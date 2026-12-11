@@ -163,6 +163,21 @@ const limitadorServiciosEnLote = crearLimitador("servicios-en-lote", 20, "1 h")
 // "no me llegó, mándalo de nuevo" un par de veces.
 const limitadorReenvioDeVerificacion = crearLimitador("reenvio-verificacion", 3, "1 h")
 
+// El webhook de WhatsApp (`/api/whatsapp/webhook`), sin sesión: lo llama Meta.
+// 600 por minuto por IP: generoso a propósito, porque Meta manda desde pocas
+// IPs y cada respuesta de una clienta es un aviso; cortarlo haría que Meta
+// reintente y se acumule. La barrera real es la firma `X-Hub-Signature-256`
+// (HMAC del cuerpo con el app secret); este tope sólo frena a quien golpea la
+// ruta sin firma válida, que igual recibe 401 sin tocar la base.
+const limitadorWebhookDeWhatsapp = crearLimitador("webhook-whatsapp", 600, "1 m")
+
+// La sala de espera por enlace (`/api/sala/publica/[slug]/[token]`), sin
+// sesión: la pide un televisor o una tablet cada ~15 s, o sea 4 por minuto. 30
+// por minuto por IP deja pasar a varias pantallas detrás del mismo wifi del
+// local y corta a quien prueba tokens o golpea la ruta en bucle (cada pedido
+// son 6 lecturas a la base). Cuenta por IP, aun con un token inventado.
+const limitadorSalaPublica = crearLimitador("sala-publica", 30, "1 m")
+
 export type TipoLimite =
   | "login"
   | "loginPorCuenta"
@@ -188,6 +203,8 @@ export type TipoLimite =
   | "fotosPublicas"
   | "serviciosEnLote"
   | "reenvioDeVerificacion"
+  | "webhookDeWhatsapp"
+  | "salaPublica"
 
 const limitadores: Record<TipoLimite, Ratelimit | null> = {
   login: limitadorLogin,
@@ -214,6 +231,8 @@ const limitadores: Record<TipoLimite, Ratelimit | null> = {
   fotosPublicas: limitadorFotosPublicas,
   serviciosEnLote: limitadorServiciosEnLote,
   reenvioDeVerificacion: limitadorReenvioDeVerificacion,
+  webhookDeWhatsapp: limitadorWebhookDeWhatsapp,
+  salaPublica: limitadorSalaPublica,
 }
 
 /**
@@ -269,6 +288,12 @@ const fallaAbiertoSiUpstashFalla: Record<TipoLimite, boolean> = {
   // Cerrado: manda un correo a una casilla que todavía no se comprobó. Una
   // caída del proveedor sólo demora un reenvío; la cuenta funciona igual.
   reenvioDeVerificacion: false,
+  // Abierto: sin firma válida el webhook no toca nada (401), y cerrarlo ante una
+  // caída de Upstash haría que Meta reintente y pierda avisos de las clientas.
+  webhookDeWhatsapp: true,
+  // Cerrado: sin sesión, y un token válido muestra el local entero. Una caída
+  // del proveedor deja el televisor con lo último que tenía y se reintenta solo.
+  salaPublica: false,
   // Abierto, como las lecturas del panel: exige sesión de dueño o encargado y
   // cortarla dejaría al negocio sin sus datos por una caída ajena.
   exportacion: true,

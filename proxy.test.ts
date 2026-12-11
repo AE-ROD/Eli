@@ -96,6 +96,8 @@ describe("proxy — rate limit de los endpoints del panel", () => {
     "/api/cron/correos-de-prueba",
     "/api/correos/baja",
     "/api/correos/baja-de-cliente",
+    "/api/whatsapp/webhook",
+    "/api/sala/publica/salon-uno/token-123",
   ])("no aplica el límite del panel a %s (tiene el suyo propio, o no corresponde)", async (ruta) => {
     const { default: proxy } = await import("./proxy")
 
@@ -110,6 +112,7 @@ describe("proxy — rate limit de los endpoints del panel", () => {
     ["POST", "/api/equipo/pendientes/inv-1/reenviar"],
     ["PUT", "/api/clientes/c-1"],
     ["DELETE", "/api/clientes/c-1"],
+    ["PATCH", "/api/sala/espera/a-1"],
   ])("%s %s lleva el límite de escritura del panel: no cae en la excepción de /api/equipo/invitacion", async (metodo, ruta) => {
     const { default: proxy } = await import("./proxy")
 
@@ -121,7 +124,7 @@ describe("proxy — rate limit de los endpoints del panel", () => {
     expect(res.status).toBe(429)
   })
 
-  it.each(["/api/correos/bajas", "/api/correos/baja-otra-cosa", "/api/cronometro", "/api/reservaciones"])(
+  it.each(["/api/correos/bajas", "/api/correos/baja-otra-cosa", "/api/cronometro", "/api/reservaciones", "/api/sala", "/api/sala/publicas"])(
     "%s lleva el límite del panel: una excepción cubre su ruta y lo que cuelga de ella, no cualquier nombre que empiece igual",
     async (ruta) => {
       const { default: proxy } = await import("./proxy")

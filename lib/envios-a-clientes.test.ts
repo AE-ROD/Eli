@@ -362,7 +362,7 @@ describe("contarEnviosDelMes", () => {
       mes: "2026-10",
       total: 5,
       porCategoria: { servicio: 1, promocional: 4 },
-      porTipo: { "lista-de-espera": 1, "te-toca": 2, resena: 1, "contacto-manual": 1 },
+      porTipo: { "lista-de-espera": 1, "te-toca": 2, resena: 1, "contacto-manual": 1, recordatorio: 0, "confirmacion-de-reserva": 0 },
       porCanal: { correo: 4, whatsapp: 0, manual: 1 },
     })
   })

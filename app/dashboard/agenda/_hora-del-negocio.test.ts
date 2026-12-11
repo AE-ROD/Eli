@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { caeEnElDia, diaLargoEn, esHoyEn, fechaEn, horaEn, hoyEn, isoEn } from "./_hora-del-negocio"
+import { caeEnElDia, diaCortoEn, diaLargoEn, esHoyEn, fechaEn, horaEn, hoyEn, isoEn } from "./_hora-del-negocio"
 
 const SANTIAGO = "America/Santiago"
 const TOKIO = "Asia/Tokyo"
@@ -46,5 +46,16 @@ describe("la hora del negocio, no la del navegador (#99)", () => {
 
   it("una zona inválida cae en la de por defecto (Santiago), como en el servidor", () => {
     expect(horaEn(INSTANTE, "no/es-una-zona")).toBe("10:00")
+  })
+})
+
+describe("diaCortoEn: 'jueves 10', para 'Confirmó su hora el jueves 10 a las 18:20'", () => {
+  it("el día del negocio en que cae el instante, sin mes", () => {
+    // 10/12/2026 21:20 UTC: jueves 10 a las 18:20 en Santiago (verano, UTC-3).
+    expect(diaCortoEn("2026-12-10T21:20:00.000Z", SANTIAGO)).toBe("jueves 10")
+    expect(horaEn("2026-12-10T21:20:00.000Z", SANTIAGO)).toBe("18:20")
+    // Más tarde ya es otro día en Santiago: el del negocio, no el del navegador.
+    expect(diaCortoEn("2026-12-11T02:30:00.000Z", SANTIAGO)).toBe("jueves 10")
+    expect(diaCortoEn("2026-12-11T02:30:00.000Z", TOKIO)).toBe("viernes 11")
   })
 })

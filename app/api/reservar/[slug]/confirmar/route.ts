@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse, after } from "next/server"
 import { MENSAJE_DATOS_INVALIDOS, MENSAJE_DEMASIADAS_SOLICITUDES, MENSAJE_ERROR_INTERNO, MENSAJE_PEDIDO_ILEGIBLE } from "@/app/api/reservar/_mensajes"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -18,6 +18,8 @@ import { obtenerIp, verificarLimite } from "@/lib/rate-limit"
 import { contabilizarReferido } from "@/lib/referidos"
 import { registrarError } from "@/lib/registro-de-errores"
 import { urlBase } from "@/lib/url-base"
+import { whatsappActivo } from "@/lib/whatsapp"
+import { confirmarReservaPorWhatsapp } from "@/lib/whatsapp-envios"
 // El mismo detector que el enlace de gestión: P2034, y P2010 con 40001 cuando
 // lo que choca es una consulta cruda (el candado del sillón, por ejemplo).
 import { esConflictoDeSerializacion } from "../cita/[token]/_comun"
@@ -85,7 +87,7 @@ const INTENTOS_ANTE_CONFLICTO = 3
 const HORARIO_TOMADO = "El horario ya no está disponible"
 
 type Resultado =
-  | { tipo: "creada"; cita: { id: string; memberId: string | null; confirmacionPorFaltas: boolean } }
+  | { tipo: "creada"; cita: { id: string; memberId: string | null; confirmacionPorFaltas: boolean; customerId: string | null } }
   | { tipo: "rechazada"; error: string; status: number }
 
 interface Reserva {
@@ -333,7 +335,7 @@ async function reservar(
       ...(sedeId !== null && { sedeId }),
       businessId: negocioId,
     },
-    select: { id: true, memberId: true, confirmacionPorFaltas: true },
+    select: { id: true, memberId: true, confirmacionPorFaltas: true, customerId: true },
   })
   await tx.appointmentService.createMany({
     data: filasDeServicios(negocioId, servicios).map((fila) => ({ ...fila, appointmentId: cita.id })),
@@ -632,6 +634,32 @@ export async function POST(
     }
 
     await Promise.all(emailsPromises)
+
+    // WhatsApp (`lib/whatsapp-envios.ts`): la confirmación de la reserva, DESPUÉS
+    // de guardarla y sin hacer esperar la respuesta (`after`). Sólo si el
+    // servidor tiene WhatsApp prendido y la reserva quedó confirmada (una "por
+    // confirmar" todavía no está agendada). Sin consentimiento, teléfono o
+    // cuota no sale; nunca lanza y nunca cambia lo que se le responde a la
+    // clienta. El correo de arriba sale igual.
+    if (whatsappActivo() && !cita.confirmacionPorFaltas) {
+      try {
+        after(() =>
+          confirmarReservaPorWhatsapp({
+            citaId: cita.id,
+            businessId: negocio.id,
+            customerId: cita.customerId,
+            negocio: { name: negocio.name, slug: negocio.slug, timezone: negocio.timezone },
+            servicio: resumen.titulo,
+            fecha: datos.fecha,
+            hora: datos.hora,
+            token: enlace.token,
+            ahora,
+          })
+        )
+      } catch (error) {
+        registrarError("programando la confirmación por WhatsApp", error)
+      }
+    }
 
     // La respuesta es la misma con o sin la marca de por confirmar (#84): no
     // le dice a quien escribió el correo o el teléfono si ese contacto faltó.

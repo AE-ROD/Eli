@@ -98,6 +98,7 @@ describe("sin rubro (o con uno desconocido): los textos de siempre", () => {
     expect(g.errores).toEqual({
       cargar: "No se pudo cargar tu cita",
       cancelar: "No se pudo cancelar la cita",
+      confirmar: "No se pudo confirmar la cita",
       cambiar: "No se pudo cambiar la cita",
     })
   })
@@ -139,6 +140,11 @@ describe("un salón: estilista, hora y 'al salón'", () => {
     expect(g.confirmarCancelacion.pregunta).toBe("¿Seguro que quieres cancelar tu hora?")
     expect(g.confirmarCancelacion.mantener).toBe("No, mantenerla")
     expect(g.errores.cancelar).toBe("No se pudo cancelar la hora")
+    expect(g.errores.confirmar).toBe("No se pudo confirmar la hora")
+    expect(g.confirmar.boton).toBe("Confirmar mi hora")
+    expect(g.confirmar.listo("viernes 11 de diciembre", "13:00")).toBe(
+      "¡Listo! Confirmaste tu hora del viernes 11 de diciembre a las 13:00. Te esperamos."
+    )
     expect(g.fueraDePlazo(24, "Salón Uno")).toBe(
       "Esta hora se puede cancelar o cambiar por acá hasta 24 horas antes. Ya no se puede: si necesitas cancelarla o cambiarla, contacta directamente a Salón Uno."
     )

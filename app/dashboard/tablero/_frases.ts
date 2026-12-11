@@ -71,6 +71,9 @@ export function frasesDelTablero(palabras: PalabrasDelRubro) {
     /** Cuando el tope de lo que se muestra de una vez deja atenciones afuera. */
     hayMasAtenciones: `Hay más atenciones de las que ${el(tablero)} muestra de una vez: algunas no se ven.`,
 
+    /** La marca junto a la hora de una reserva cuya clienta confirmó que va ("Confirmar mi hora"): para saber a quién se espera. */
+    confirmo: "Confirmó",
+
     /** La reserva que no llegó: el botón y el nombre accesible, "No vino" / "No asistió". */
     noVino: {
       boton: etiquetas.noVino,

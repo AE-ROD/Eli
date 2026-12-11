@@ -100,6 +100,7 @@ describe("GET /api/citas en una clínica dental", () => {
         "clientComments",
         "conAtencion",
         "confirmacionPorFaltas",
+        "confirmadaPorClienteEn",
         "customer",
         "customerId",
         "endTime",

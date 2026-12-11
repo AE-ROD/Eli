@@ -76,6 +76,8 @@ const SELECCION_DE_CITA_DEL_PANEL = {
   confirmacionPorFaltas: true,
   canceladaPor: true,
   canceladaEn: true,
+  // "Confirmar mi hora": cuándo dijo la clienta que va a ir (null: todavía no).
+  confirmadaPorClienteEn: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.AppointmentSelect

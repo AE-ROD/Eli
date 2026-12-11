@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useSession } from "next-auth/react"
 import { AnimatePresence, motion } from "framer-motion"
-import { MessageCircle, X } from "lucide-react"
+import { Check, MessageCircle, X } from "lucide-react"
 import { Boton, clasesDeBoton } from "@/components/comunes/boton"
 import { BotonPrimario } from "@/components/comunes/boton-primario"
 import { CURVA, DURACION } from "@/components/movimiento/tiempos"
@@ -34,6 +34,7 @@ import { vocabularioDe } from "@/lib/vocabulario"
 import {
   ESTADO_AL_REACTIVAR,
   citaPorConfirmar,
+  confirmoSuHora,
   destacaSinProfesional,
   leerDetalleDeLaClinica,
   nombreDeCliente,
@@ -54,7 +55,7 @@ import { useSedesDeLaAgenda } from "./sedes-de-la-agenda"
 import { useAhora } from "./usar-ahora"
 import { useZonaDelNegocio } from "./zona-del-negocio"
 import { useEsEscritorio } from "./usar-escritorio"
-import { caeEnElDia, diaLargoEn, hoyEn, horaEn } from "../_hora-del-negocio"
+import { caeEnElDia, diaCortoEn, diaLargoEn, hoyEn, horaEn } from "../_hora-del-negocio"
 import { direccionParaCobrar } from "../../tablero/_datos"
 
 /** Un fundido corto al abrir y al cerrar: el panel no se desliza. */
@@ -486,6 +487,15 @@ export function PanelDeCita({
               {estado.texto}
             </span>
           </Dato>
+          {/* "Confirmar mi hora": cuándo avisó la clienta que va a ir, en el reloj del negocio. */}
+          {confirmoSuHora(cita) && cita.confirmadaPorClienteEn && (
+            <Dato termino={frases.confirmo.termino}>
+              <span className="inline-flex items-center gap-1.5">
+                <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
+                {frases.confirmo.detalle(diaCortoEn(cita.confirmadaPorClienteEn, zona), horaEn(cita.confirmadaPorClienteEn, zona))}
+              </span>
+            </Dato>
+          )}
           {canceladaPor && <Dato termino={frases.cancelada.por}>{canceladaPor}</Dato>}
           {canceladaPor && cita.canceladaEn && (
             <Dato termino={frases.cancelada.el}>

@@ -57,6 +57,8 @@ export interface Cita {
   canceladaPor?: string | null
   /** Cuándo se canceló, ISO. */
   canceladaEn?: string | null
+  /** Cuándo confirmó la clienta que va a ir ("Confirmar mi hora"), ISO. Null: todavía no, o la hora cambió después. */
+  confirmadaPorClienteEn?: string | null
   /** Clínica dental: el sillón de la cita (`null`, sin sillón). En otro rubro la clave no viene. */
   sillonId?: string | null
   /** Clínica dental: el sillón, con su nombre. */
@@ -98,6 +100,15 @@ export function quienCancelo(
   if (cita.canceladaPor === "cliente") return conMayuscula(el(palabras.cliente))
   if (cita.canceladaPor === "negocio") return conMayuscula(el(palabras.negocio))
   return null
+}
+
+/**
+ * Si la clienta confirmó que va a ir ("Confirmar mi hora"): para la marca
+ * "Confirmó" de la agenda. Una cancelada no la lleva (cancelar borra la
+ * confirmación; esto cubre además lo que quedó de antes).
+ */
+export function confirmoSuHora(cita: Pick<Cita, "status" | "confirmadaPorClienteEn">): boolean {
+  return Boolean(cita.confirmadaPorClienteEn) && cita.status !== "cancelada"
 }
 
 /**
@@ -329,12 +340,14 @@ export async function cambiarEstadoDeCita(id: string, estado: string): Promise<R
  * quién y cuándo la canceló. Lo demás (el cliente, si ya llegó, el sillón) se
  * queda como estaba: la respuesta del servidor no trae todo lo de la lista.
  */
-export function conEstadoNuevo(cita: Cita, guardada: Pick<Cita, "status" | "canceladaPor" | "canceladaEn">): Cita {
+export function conEstadoNuevo(cita: Cita, guardada: Pick<Cita, "status" | "canceladaPor" | "canceladaEn" | "confirmadaPorClienteEn">): Cita {
   return {
     ...cita,
     status: guardada.status,
     canceladaPor: guardada.canceladaPor ?? null,
     canceladaEn: guardada.canceladaEn ?? null,
+    // Cancelarla borra la confirmación de la clienta; otro estado la deja como estaba.
+    confirmadaPorClienteEn: guardada.confirmadaPorClienteEn ?? null,
   }
 }
 

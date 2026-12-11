@@ -20,6 +20,7 @@ const cita = (extra: Partial<CitaDelEnlace> = {}): CitaDelEnlace => ({
   fecha: "2030-01-07",
   hora: "10:00",
   zona: "America/Santiago",
+  confirmadaEn: null,
   plazoHoras: 24,
   sePuedeCambiar: true,
   sePuedeReagendar: true,

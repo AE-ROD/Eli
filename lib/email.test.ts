@@ -654,25 +654,30 @@ describe("lib/email — mensajes a clientes (etapa 3)", () => {
 
     const [conEnlace, sinEnlace] = enviarMock.mock.calls.map(([envio]) => envio.html as string)
     expect(conEnlace).toContain('href="https://eli.app/reservar/salon-uno/cita/abc"')
+    expect(conEnlace).toContain("Confirmar mi hora")
     expect(conEnlace).toContain("Cancelar o cambiar mi cita")
     expect(conEnlace).toContain("hasta 24 horas antes")
     expect(sinEnlace).not.toContain("Cancelar o cambiar mi cita")
+    expect(sinEnlace).not.toContain("Confirmar mi hora")
     expect(sinEnlace).toContain("avísale al local con anticipación")
   })
 
-  it("#164: dentro del plazo el recordatorio no ofrece cancelar ni cambiar, aunque venga el enlace", async () => {
+  it("#164: dentro del plazo el recordatorio no ofrece cancelar ni cambiar, aunque venga el enlace (sí confirmar)", async () => {
     const email = await import("./email")
     const recordatorio = { emailCliente: "maria@test.com", nombreCliente: "María", nombreNegocio: "Salón Uno", servicio: "Corte", fecha: "2026-11-02", hora: "10:00" }
 
     await email.enviarRecordatorio({ ...recordatorio, enlaceDeGestion: "https://eli.app/reservar/salon-uno/cita/abc", plazoHoras: 24, sePuedeCambiar: false })
     await email.enviarRecordatorio({ ...recordatorio, sePuedeCambiar: false })
 
-    for (const [envio] of enviarMock.mock.calls) {
-      const html = envio.html as string
+    const [conEnlace, sinEnlace] = enviarMock.mock.calls.map(([envio]) => envio.html as string)
+    for (const html of [conEnlace, sinEnlace]) {
       expect(html).not.toContain("Cancelar o cambiar mi cita")
-      expect(html).not.toContain("cita/abc")
       expect(html).toContain("contacta directamente al local")
     }
+    // Confirmar no depende del plazo: con enlace, el botón va; sin enlace, no.
+    expect(conEnlace).toContain('href="https://eli.app/reservar/salon-uno/cita/abc"')
+    expect(conEnlace).toContain("Confirmar mi hora")
+    expect(sinEnlace).not.toContain("Confirmar mi hora")
   })
 
   it("escapa los datos de personas y limpia el asunto", async () => {
@@ -841,7 +846,9 @@ describe("enviarConfirmacionCliente: reservada dentro del plazo (QA#8)", () => {
     const { enviarConfirmacionCliente } = await import("./email")
     await enviarConfirmacionCliente({ ...datos, sePuedeCambiar: false })
     const html = enviarMock.mock.calls[0][0].html as string
-    expect(html).not.toContain("token-de-prueba")
+    // Confirmar no depende del plazo: el botón va; cancelar o cambiar, no.
+    expect(html).toContain("token-de-prueba")
+    expect(html).toContain("Confirmar mi hora")
     expect(html).not.toContain("Cancelar o cambiar mi cita")
     expect(html).toContain("no se puede cancelar ni cambiar por el enlace")
     expect(html).toContain("contacta directamente al local")
@@ -852,6 +859,7 @@ describe("enviarConfirmacionCliente: reservada dentro del plazo (QA#8)", () => {
     await enviarConfirmacionCliente({ ...datos, sePuedeCambiar: true })
     const html = enviarMock.mock.calls[0][0].html as string
     expect(html).toContain("token-de-prueba")
+    expect(html).toContain("Confirmar mi hora")
     expect(html).toContain("Cancelar o cambiar mi cita")
   })
 })
@@ -1113,11 +1121,11 @@ describe.each(RUBROS_CON_PALABRAS)("lib/email — los correos de $nombre", (p) =
       expect(texto).toContain("Con: Carla")
       expect(texto).toContain("Hora: 10:00")
       expect(texto).toContain(`Cancelar o cambiar mi ${p.suCita}`)
-      expect(texto).toContain(`Puedes cancelar o cambiar tu ${p.suCita} con el botón hasta 24 horas antes. Después, contacta directamente ${p.alLocal}.`)
+      expect(texto).toContain(`Puedes cancelar o cambiar tu ${p.suCita} con el enlace hasta 24 horas antes. Después, contacta directamente ${p.alLocal}.`)
     })
 
     it("la confirmación, sin plazo, dentro del plazo, sin enlace y por confirmar", () => {
-      expect(correos["confirmacion-sin-plazo"].texto).toContain(`Puedes cancelar o cambiar tu ${p.suCita} con el botón ${p.hastaSinPlazo}.`)
+      expect(correos["confirmacion-sin-plazo"].texto).toContain(`Puedes cancelar o cambiar tu ${p.suCita} con el enlace ${p.hastaSinPlazo}.`)
       expect(correos["confirmacion-dentro-del-plazo"].texto).toContain(
         `Tu hora es en menos de 24 horas, así que no se puede cancelar ni cambiar por el enlace. Si lo necesitas, contacta directamente ${p.alLocal}.`,
       )
@@ -1134,8 +1142,8 @@ describe.each(RUBROS_CON_PALABRAS)("lib/email — los correos de $nombre", (p) =
       expect(texto).toContain(`te recordamos que tienes ${p.unaCita} mañana en Estudio Sol`)
       expect(texto).toContain(`${p.servicioDeLaReserva}: Limpieza`)
       expect(texto).toContain(`Cancelar o cambiar mi ${p.suCita}`)
-      expect(texto).toContain(`cancela o cambia tu ${p.suCita} con el botón hasta 24 horas antes. Después, contacta directamente ${p.alLocal}.`)
-      expect(correos["recordatorio-sin-plazo"].texto).toContain(`cancela o cambia tu ${p.suCita} con el botón ${p.hastaSinPlazo}.`)
+      expect(texto).toContain(`cancela o cambia tu ${p.suCita} con el enlace hasta 24 horas antes. Después, contacta directamente ${p.alLocal}.`)
+      expect(correos["recordatorio-sin-plazo"].texto).toContain(`cancela o cambia tu ${p.suCita} con el enlace ${p.hastaSinPlazo}.`)
       expect(correos["recordatorio-dentro-del-plazo"].texto).toContain(`Si no puedes asistir, contacta directamente ${p.alLocal}.`)
       expect(correos["recordatorio-sin-enlace"].texto).toContain(`por favor avísale ${p.alLocal} con anticipación`)
     })

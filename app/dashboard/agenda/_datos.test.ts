@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { json, simularRespuesta } from "@/pruebas/respuestas"
 import { vocabularioDe } from "@/lib/vocabulario"
-import { aQuienBloquea, bloqueoEstaTarde, bloqueoTodoElDia, borradorParaAgendarOtra, asignarProfesional, cambiarEstadoDeCita, citaPorConfirmar, conEstadoNuevo, precioDeLosServicios, crearBloqueo, crearCita, destacaSinProfesional, hayProfesionales, moverCita, nombreDelProfesional, opcionesDeProfesional, precioDeLaCita, quienCancelo, serviciosParaElProfesional, idsDeServiciosElegidos, quitarBloqueo, reactivarCita, leerCatalogoDeLaCita, leerCitas, buscarClientes, leerClienteParaLaCita, llegadaALaAgenda, type Bloqueo, type Cita, type DatosDeNuevaCita } from "./_datos"
+import { aQuienBloquea, bloqueoEstaTarde, bloqueoTodoElDia, borradorParaAgendarOtra, asignarProfesional, cambiarEstadoDeCita, citaPorConfirmar, conEstadoNuevo, confirmoSuHora, precioDeLosServicios, crearBloqueo, crearCita, destacaSinProfesional, hayProfesionales, moverCita, nombreDelProfesional, opcionesDeProfesional, precioDeLaCita, quienCancelo, serviciosParaElProfesional, idsDeServiciosElegidos, quitarBloqueo, reactivarCita, leerCatalogoDeLaCita, leerCitas, buscarClientes, leerClienteParaLaCita, llegadaALaAgenda, type Bloqueo, type Cita, type DatosDeNuevaCita } from "./_datos"
 
 /** El cuerpo JSON con que se llamó a `fetch`. */
 const cuerpoEnviado = (fetchFalso: ReturnType<typeof simularRespuesta>) =>
@@ -435,6 +435,24 @@ describe("cancelar desde el detalle: quién y cuándo, sin recargar", () => {
   it("sin datos de cancelación en la respuesta, no queda la de antes", () => {
     const vieja = { ...cita, status: "cancelada", canceladaPor: "cliente", canceladaEn: "2026-11-01T12:00:00.000Z" }
     expect(conEstadoNuevo(vieja, { status: "confirmada" })).toMatchObject({ canceladaPor: null, canceladaEn: null })
+  })
+})
+
+describe("confirmoSuHora: la marca \"Confirmó\" de la agenda", () => {
+  it("sólo si la clienta confirmó y la cita no está cancelada", () => {
+    expect(confirmoSuHora({ status: "pendiente", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" })).toBe(true)
+    expect(confirmoSuHora({ status: "confirmada", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" })).toBe(true)
+    expect(confirmoSuHora({ status: "pendiente", confirmadaPorClienteEn: null })).toBe(false)
+    expect(confirmoSuHora({ status: "pendiente" })).toBe(false)
+    expect(confirmoSuHora({ status: "cancelada", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" })).toBe(false)
+  })
+
+  it("conEstadoNuevo: cancelar la borra (viene null) y otro estado la deja como la mandó el servidor", () => {
+    const cita = { id: "c1", status: "pendiente", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" } as Cita
+    expect(conEstadoNuevo(cita, { status: "cancelada", confirmadaPorClienteEn: null }).confirmadaPorClienteEn).toBeNull()
+    expect(
+      conEstadoNuevo(cita, { status: "completada", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" }).confirmadaPorClienteEn
+    ).toBe("2026-12-10T21:20:00.000Z")
   })
 })
 

@@ -14,6 +14,7 @@ import {
   SELECCION_DEL_LUGAR_DEL_NEGOCIO,
   lugarParaElCorreo,
 } from "@/lib/lugar-de-la-cita"
+import { recordarPorWhatsapp } from "@/lib/whatsapp-envios"
 import {
   ESTADOS_SIN_RECORDATORIO,
   esDeMañana,
@@ -62,6 +63,14 @@ import {
  *
  * Las reservas que ya tienen enlace lo traen en su correo de confirmación;
  * el recordatorio no lo repite: la base guarda sólo el hash.
+ *
+ * WhatsApp (`lib/whatsapp-envios.ts`): además del correo, si el servidor tiene
+ * WhatsApp prendido, la clienta lo aceptó, tiene celular válido y el negocio
+ * tiene cuota este mes, sale la plantilla `recordatorio_de_hora` con "Confirmo"
+ * y "No puedo ir". Es aparte y de a mejor esfuerzo: su candado es la fila de
+ * `envios_a_clientes`, no `reminderSentAt`, y un fallo de WhatsApp nunca
+ * toca el correo ni su marca. Hoy sólo se considera a quien también tiene
+ * correo (las candidatas son las que tienen correo).
  */
 
 export const maxDuration = 60
@@ -167,6 +176,7 @@ export async function GET(request: NextRequest) {
         status: true,
         source: true,
         manageTokenHash: true,
+        customerId: true,
         customer: { select: { name: true, lastName: true, email: true, businessId: true } },
         // Etapa 9: con varias sedes el correo dice dónde queda la hora. Sólo el
         // nombre, la dirección y la comuna de la sede; del negocio, su plan y
@@ -260,6 +270,23 @@ export async function GET(request: NextRequest) {
           noSalio = !enviado && seguroQueNoSalio(resultado)
         } catch (error) {
           registrarError("enviando un recordatorio", error)
+        }
+
+        // WhatsApp, aparte: nunca cambia lo que pasa con el correo ni con su marca.
+        try {
+          const { fecha, hora } = fechaYHoraEnElNegocio(cita.startTime, cita.business.timezone)
+          await recordarPorWhatsapp({
+            citaId: cita.id,
+            businessId: cita.businessId,
+            customerId: cita.customerId,
+            negocio: { name: cita.business.name, slug: cita.business.slug, timezone: cita.business.timezone },
+            servicio: cita.title,
+            fecha,
+            hora,
+            ahora,
+          })
+        } catch (error) {
+          registrarError("mandando un recordatorio por WhatsApp", error)
         }
 
         if (enviado) {

@@ -61,6 +61,8 @@ import {
   veMiPlata,
   puedeCerrarCaja,
   puedeVerCierresDeCaja,
+  puedeVerResumenParaElContador,
+  puedeVerPagosAlEquipoParaElContador,
   puedeReactivarCita,
   whereDeLiquidaciones,
   whereDeMovimientos,
@@ -71,6 +73,7 @@ import {
   puedeEscribirAClienteQueSeVa,
   puedeActivarMensajesAClientes,
   puedeVerMensajesAClientes,
+  puedeVerWhatsappDelNegocio,
   puedeEditarEnlaceDeResenas,
   puedeVerListaDeEspera,
   puedeQuitarDeListaDeEspera,
@@ -82,6 +85,10 @@ import {
   puedeResolverPorConfirmar,
   puedeVerPantallaDeFila,
   puedeVaciarFilaVirtual,
+  puedeVerSalaDeEspera,
+  puedeCambiarDeProfesionalEnLaSala,
+  puedeConfigurarSalaDeEspera,
+  rubroOfreceSalaDeEspera,
   esClinicaDental,
   veFichaClinica,
   puedeEditarFichaClinica,
@@ -865,6 +872,8 @@ describe("la plata del equipo", () => {
     ["puedeCerrarCaja", puedeCerrarCaja, [true, true, false]],
     ["puedeVerCierresDeCaja", puedeVerCierresDeCaja, [true, true, false]],
     ["puedeVerIngresosDelNegocio", puedeVerIngresosDelNegocio, [true, true, false]],
+    ["puedeVerResumenParaElContador", puedeVerResumenParaElContador, [true, true, false]],
+    ["puedeVerPagosAlEquipoParaElContador", puedeVerPagosAlEquipoParaElContador, [true, false, false]],
     ["puedeReactivarCita", puedeReactivarCita, [true, true, false]],
   ]
 
@@ -1008,6 +1017,7 @@ describe("avisos por correo a clientes (etapa 3)", () => {
     ["puedeEscribirAClienteQueSeVa", puedeEscribirAClienteQueSeVa, [true, true, false]],
     ["puedeActivarMensajesAClientes", puedeActivarMensajesAClientes, [true, false, false]],
     ["puedeVerMensajesAClientes", puedeVerMensajesAClientes, [true, true, false]],
+    ["puedeVerWhatsappDelNegocio", puedeVerWhatsappDelNegocio, [true, false, false]],
     ["puedeEditarEnlaceDeResenas", puedeEditarEnlaceDeResenas, [true, true, false]],
     ["puedeVerListaDeEspera", puedeVerListaDeEspera, [true, true, false]],
     ["puedeQuitarDeListaDeEspera", puedeQuitarDeListaDeEspera, [true, true, false]],
@@ -1065,6 +1075,9 @@ describe("reservas seguras y fila virtual (etapa 4)", () => {
     ["puedeResolverPorConfirmar", puedeResolverPorConfirmar, [true, true, false]],
     ["puedeVerPantallaDeFila", puedeVerPantallaDeFila, [true, true, false]],
     ["puedeVaciarFilaVirtual", puedeVaciarFilaVirtual, [true, true, false]],
+    ["puedeVerSalaDeEspera", puedeVerSalaDeEspera, [true, true, false]],
+    ["puedeCambiarDeProfesionalEnLaSala", puedeCambiarDeProfesionalEnLaSala, [true, true, false]],
+    ["puedeConfigurarSalaDeEspera", puedeConfigurarSalaDeEspera, [true, false, false]],
   ]
 
   it.each(TABLA)("%s sigue la tabla por rol", (_nombre, permiso, [deDueña, deEncargado, deProfesional]) => {
@@ -1106,6 +1119,9 @@ describe("lo de salón que la clínica dental no usa (propinas, hora valle y fil
     ["puedeActivarFilaVirtual", puedeActivarFilaVirtual, [true, false, false]],
     ["puedeVerPantallaDeFila", puedeVerPantallaDeFila, [true, true, false]],
     ["puedeVaciarFilaVirtual", puedeVaciarFilaVirtual, [true, true, false]],
+    ["puedeVerSalaDeEspera", puedeVerSalaDeEspera, [true, true, false]],
+    ["puedeCambiarDeProfesionalEnLaSala", puedeCambiarDeProfesionalEnLaSala, [true, true, false]],
+    ["puedeConfigurarSalaDeEspera", puedeConfigurarSalaDeEspera, [true, false, false]],
   ]
 
   it.each(TABLA)("%s: en una clínica dental, nadie (ni la dueña)", (_nombre, permiso) => {
@@ -1132,7 +1148,7 @@ describe("lo de salón que la clínica dental no usa (propinas, hora valle y fil
     const rubrosQueSi = ["salon", "barberia", "spa-de-unas", "estetica", "salud", "fitness", "otro", "Odontologia", "odontología", "", undefined, null, 7, ["odontologia"]]
 
     it("sólo el rubro dental dice que no; todo lo demás, también lo desconocido, sigue como siempre", () => {
-      for (const pregunta of [rubroOfrecePropinas, rubroOfreceHoraValle, rubroOfreceFilaVirtual]) {
+      for (const pregunta of [rubroOfrecePropinas, rubroOfreceHoraValle, rubroOfreceFilaVirtual, rubroOfreceSalaDeEspera]) {
         expect(pregunta("odontologia")).toBe(false)
         for (const rubro of rubrosQueSi) expect(pregunta(rubro)).toBe(true)
       }

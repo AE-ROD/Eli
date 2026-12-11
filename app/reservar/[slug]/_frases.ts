@@ -306,6 +306,19 @@ export function frasesDeLaGestion(rubro: Rubro) {
     /** Ya no se puede cambiar por el enlace: "Esta cita se puede cancelar o cambiar por acá hasta 24 horas antes. Ya no se puede: …". */
     fueraDePlazo: (horas: number, nombreDelNegocio: string): string =>
       `${conMayuscula(este(cita))} se puede cancelar o cambiar por acá ${plazoParaLeer(horas)}. Ya no se puede: si necesitas cancelar${lo} o cambiar${lo}, contacta directamente a ${nombreDelNegocio}.`,
+    /**
+     * "Confirmar mi hora": la clienta avisa con un toque que va a ir. Antes de
+     * tocar, la pregunta, el botón y la ayuda; después, "¡Listo!" con el día y la
+     * hora (el servidor guarda cuándo, y no cambia el estado de la cita).
+     */
+    confirmar: {
+      /** "¿Vas a venir? Confírmalo con un toque." */
+      pregunta: "¿Vas a venir? Confírmalo con un toque.",
+      boton: "Confirmar mi hora",
+      /** "¡Listo! Confirmaste tu hora del viernes 11 de diciembre a las 13:00. Te esperamos." */
+      listo: (dia: string, horaDelDia: string): string =>
+        `¡Listo! Confirmaste tu ${cita.singular} del ${dia} a las ${horaDelDia}. Te esperamos.`,
+    },
     /** El botón de cancelar: "Cancelar cita" / "Cancelar hora". */
     cancelar: `Cancelar ${cita.singular}`,
     confirmarCancelacion: {
@@ -326,6 +339,7 @@ export function frasesDeLaGestion(rubro: Rubro) {
     errores: {
       cargar: `No se pudo cargar tu ${cita.singular}`,
       cancelar: `No se pudo cancelar ${el(cita)}`,
+      confirmar: `No se pudo confirmar ${el(cita)}`,
       cambiar: `No se pudo cambiar ${el(cita)}`,
     },
   }

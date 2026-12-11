@@ -523,16 +523,28 @@ function conLugar(detalle: Array<[string, string]>, lugar: LugarEnElCorreo | nul
 function enlacesParaElCliente({
   lugar,
   whatsapp,
+  cancelarOCambiar,
 }: {
   lugar?: LugarEnElCorreo | null
   whatsapp?: string | null
+  /** "Cancelar o cambiar mi hora": va primero, bajo el botón de confirmar. */
+  cancelarOCambiar?: { texto: string; enlace: string } | null
 }): Array<{ texto: string; enlace: string }> | undefined {
   const enlaces: Array<{ texto: string; enlace: string }> = []
+  if (cancelarOCambiar) enlaces.push(cancelarOCambiar)
   const mapa = lugar ? enlacesDeMapa(lugar.direccion, lugar.comuna) : null
   if (mapa) enlaces.push({ texto: "Cómo llegar", enlace: mapa.googleMaps })
   const chat = enlaceDeWhatsapp(whatsapp)
   if (chat) enlaces.push({ texto: "Escribir por WhatsApp", enlace: chat })
   return enlaces.length ? enlaces : undefined
+}
+
+/** El botón de los correos con el enlace de la cita: lleva a la página donde la clienta confirma con un toque. */
+const TEXTO_CONFIRMAR_MI_HORA = "Confirmar mi hora"
+
+/** Si el correo ofrece también "Cancelar o cambiar": hay enlace y la cita todavía está dentro del plazo. */
+function puedeCambiarDesdeElCorreo(datos: { enlaceDeGestion?: string | null; sePuedeCambiar?: boolean }): boolean {
+  return Boolean(datos.enlaceDeGestion) && datos.sePuedeCambiar !== false
 }
 
 /**
@@ -637,7 +649,10 @@ export function enviarConfirmacionCliente(datos: DatosConfirmacionCliente) {
     tipo: "confirmacion-cliente",
     para: datos.emailCliente,
     negocio: datos.nombreNegocio,
-    enlaces: enlacesParaElCliente(datos),
+    enlaces: enlacesParaElCliente({
+      ...datos,
+      cancelarOCambiar: puedeCambiarDesdeElCorreo(datos) ? { texto: `Cancelar o cambiar mi ${cita.singular}`, enlace: datos.enlaceDeGestion! } : null,
+    }),
     ...(datos.porConfirmar
       ? {
           asunto: asunto`Recibimos tu solicitud — ${datos.nombreNegocio}`,
@@ -652,15 +667,16 @@ export function enviarConfirmacionCliente(datos: DatosConfirmacionCliente) {
     detalle,
     ...(datos.enlaceDeGestion && datos.sePuedeCambiar === false
       ? {
+          boton: { texto: TEXTO_CONFIRMAR_MI_HORA, enlace: datos.enlaceDeGestion },
           cierre: html`Tu ${palabras.hora.singular} es en menos de ${datos.plazoHoras ?? 0} ${datos.plazoHoras === 1 ? "hora" : "horas"}, así que no se puede cancelar ni cambiar por el enlace. Si lo necesitas, contacta directamente ${alLocal}.`,
         }
       : datos.enlaceDeGestion
       ? {
-          boton: { texto: `Cancelar o cambiar mi ${cita.singular}`, enlace: datos.enlaceDeGestion },
+          boton: { texto: TEXTO_CONFIRMAR_MI_HORA, enlace: datos.enlaceDeGestion },
           cierre:
             datos.plazoHoras && datos.plazoHoras > 0
-              ? html`Puedes cancelar o cambiar tu ${cita.singular} con el botón hasta ${datos.plazoHoras} ${datos.plazoHoras === 1 ? "hora" : "horas"} antes. Después, contacta directamente ${alLocal}.`
-              : html`Puedes cancelar o cambiar tu ${cita.singular} con el botón ${hastaLaHoraDe(cita)}.`,
+              ? html`Puedes cancelar o cambiar tu ${cita.singular} con el enlace hasta ${datos.plazoHoras} ${datos.plazoHoras === 1 ? "hora" : "horas"} antes. Después, contacta directamente ${alLocal}.`
+              : html`Puedes cancelar o cambiar tu ${cita.singular} con el enlace ${hastaLaHoraDe(cita)}.`,
         }
       : { cierre: html`Si necesitas cancelar o cambiar tu ${cita.singular}, contacta ${alLocal} con anticipación.` }),
   })
@@ -872,20 +888,26 @@ export function enviarRecordatorio(datos: DatosRecordatorio) {
     tipo: "recordatorio",
     para: datos.emailCliente,
     negocio: datos.nombreNegocio,
-    enlaces: enlacesParaElCliente(datos),
+    enlaces: enlacesParaElCliente({
+      ...datos,
+      cancelarOCambiar: puedeCambiarDesdeElCorreo(datos) ? { texto: `Cancelar o cambiar mi ${cita.singular}`, enlace: datos.enlaceDeGestion! } : null,
+    }),
     asunto: asunto`Mañana ${datos.hora} en ${datos.nombreNegocio}`,
     titulo: `Tu ${cita.singular} es mañana`,
     intro: html`Hola <strong>${datos.nombreCliente}</strong>, te recordamos que tienes ${un(cita)} mañana en <strong>${datos.nombreNegocio}</strong>.`,
     detalle,
     ...(datos.sePuedeCambiar === false
-      ? { cierre: html`¡Te esperamos! Si no puedes asistir, contacta directamente ${alLocal}.` }
+      ? {
+          ...(datos.enlaceDeGestion && { boton: { texto: TEXTO_CONFIRMAR_MI_HORA, enlace: datos.enlaceDeGestion } }),
+          cierre: html`¡Te esperamos! Si no puedes asistir, contacta directamente ${alLocal}.`,
+        }
       : datos.enlaceDeGestion
       ? {
-          boton: { texto: `Cancelar o cambiar mi ${cita.singular}`, enlace: datos.enlaceDeGestion },
+          boton: { texto: TEXTO_CONFIRMAR_MI_HORA, enlace: datos.enlaceDeGestion },
           cierre:
             datos.plazoHoras && datos.plazoHoras > 0
-              ? html`¡Te esperamos! Si no puedes asistir, cancela o cambia tu ${cita.singular} con el botón hasta ${datos.plazoHoras} ${datos.plazoHoras === 1 ? "hora" : "horas"} antes. Después, contacta directamente ${alLocal}.`
-              : html`¡Te esperamos! Si no puedes asistir, cancela o cambia tu ${cita.singular} con el botón ${hastaLaHoraDe(cita)}.`,
+              ? html`¡Te esperamos! Si no puedes asistir, cancela o cambia tu ${cita.singular} con el enlace hasta ${datos.plazoHoras} ${datos.plazoHoras === 1 ? "hora" : "horas"} antes. Después, contacta directamente ${alLocal}.`
+              : html`¡Te esperamos! Si no puedes asistir, cancela o cambia tu ${cita.singular} con el enlace ${hastaLaHoraDe(cita)}.`,
         }
       : { cierre: html`¡Te esperamos! Si no puedes asistir, por favor avísale ${alLocal} con anticipación.` }),
   })

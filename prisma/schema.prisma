@@ -157,6 +157,13 @@ model Business {
   /// Cuántas personas puede haber esperando en la fila a la vez. CHECK 1..100.
   filaVirtualTope        Int     @default(15)
 
+  // ─── Sala de espera por profesional ─────────────────────────────────────
+  /// sha256 del token del enlace de sólo lectura de la sala de espera
+  /// (`/sala/[slug]/[token]`, para el televisor). Nunca el token en claro: se
+  /// muestra una sola vez al generarlo. Null = enlace apagado. Lo genera,
+  /// renueva y apaga sólo la dueña (`puedeConfigurarSalaDeEspera`).
+  salaTokenHash          String? @unique
+
   // ─── Reservas a medida (etapa 5) ────────────────────────────────────────
   /// Precios de hora valle (#89c): una opción del negocio, apagada por
   /// defecto. Las franjas están en `FranjaDeHoraValle`. La configura sólo la
@@ -278,6 +285,8 @@ model BusinessMember {
   propinas                 PropinaDeAtencion[]
   liquidaciones            Liquidacion[]
   movimientosDeLiquidacion MovimientoDeLiquidacion[]
+  /// Las atenciones que esperan con este profesional (sala de espera).
+  atencionesEnEspera       Visit[] @relation("EsperaDeAtenciones")
   inscripcionesEnEspera    InscripcionEnEspera[]
   // Clínica dental: lo que escribió o atiende este odontólogo. FK compuestas
   // y NO ACTION, como las de la liquidación.
@@ -730,6 +739,14 @@ model Visit {
   filaNumero    Int?
   /// Cuándo se mandó el aviso "queda 1 persona adelante". No null = ya avisada.
   filaAvisadaAt DateTime?
+
+  // ─── Sala de espera por profesional ─────────────────────────────────────
+  /// Con qué profesional espera la atención; null = sin asignar (columna
+  /// "Próximo turno"). FK SIMPLE con SET NULL (una compuesta anularía también
+  /// `businessId`); que sea del negocio de la atención lo exige el trigger
+  /// `atenciones_espera_mismo_negocio` y la aplicación (`lib/sala-de-espera.ts`).
+  esperaConId   String?
+  esperaCon     BusinessMember? @relation("EsperaDeAtenciones", fields: [esperaConId], references: [id], onDelete: SetNull)
 
   services                 VisitService[]
   payments                 VisitPayment[]

@@ -75,6 +75,8 @@ export async function GET(request: NextRequest, contexto: Params) {
     profesional: cita.member?.user?.name?.trim() || null,
     ...fechaYHora(cita.startTime, zona),
     zona,
+    // "Confirmar mi hora": cuándo dijo la clienta que va (ISO), o null si todavía no.
+    confirmadaEn: cita.confirmadaPorClienteEn?.toISOString() ?? null,
     plazoHoras,
     sePuedeCambiar,
     // Reagendar ofrece horas de los mismos servicios: si alguno se desactivó

@@ -1,0 +1,148 @@
+import { prisma } from "@/lib/prisma"
+import { enviarAClientes } from "@/lib/envios-a-clientes"
+import type { ResultadoDeEnvio } from "@/lib/email"
+import { confirmarHoraDeLaCita } from "@/lib/gestion-de-cita"
+import { enlaceDeWhatsapp } from "@/lib/pagina-del-negocio"
+import { ESTADOS_SIN_RECORDATORIO } from "@/lib/recordatorios"
+import { registrarError } from "@/lib/registro-de-errores"
+import { aE164Chile } from "@/lib/telefono"
+import { urlBase } from "@/lib/url-base"
+import { enviarTexto } from "@/lib/whatsapp"
+import { leerPayloadDeBoton } from "@/lib/whatsapp-firma"
+
+/**
+ * (servidor) Lo que se hace con los avisos de Meta al webhook, DESPUÉS de que
+ * la ruta verificó la firma (`app/api/whatsapp/webhook/route.ts`).
+ *
+ * Sólo se entienden las respuestas a los botones de nuestras plantillas, y sólo
+ * si su `payload` trae la firma de Eli (`lib/whatsapp-firma.ts`): un id suelto
+ * o manipulado no hace nada. Todo lo demás (mensajes escritos, estados de
+ * entrega, audios...) se ignora. Nada de esto lanza ni escribe teléfonos o
+ * textos de la clienta en los logs.
+ *
+ * - "Confirmo": marca la hora como confirmada por la clienta
+ *   (`confirmarHoraDeLaCita`, idempotente). No cambia el estado de la cita.
+ * - "No puedo ir": NO cancela. Responde (texto de servicio, dentro de las 24 h
+ *   que abre el botón) que se avisa al local y cómo reagendar o cancelar. No
+ *   hay un aviso al negocio para esto todavía: ver SIGUIENTE en el informe.
+ *
+ * Meta reenvía lo que no recibe con 200: acá todo es idempotente. "Confirmo"
+ * por su condición de escritura; la respuesta a "No puedo ir", porque deja una
+ * fila `${citaId}:no-voy` en `envios_a_clientes` ANTES de contestar.
+ */
+
+/** Cuántos mensajes se miran por aviso (Meta agrupa pocos; esto es un techo). */
+const TOPE_DE_MENSAJES_POR_AVISO = 50
+
+interface MensajeDeMeta {
+  from?: unknown
+  type?: unknown
+  button?: { payload?: unknown }
+  interactive?: { button_reply?: { id?: unknown }; list_reply?: { id?: unknown } }
+}
+
+const esObjeto = (valor: unknown): valor is Record<string, unknown> => typeof valor === "object" && valor !== null && !Array.isArray(valor)
+
+/** Los mensajes de un aviso de Meta, de cualquier forma que venga (sin confiar en ella). */
+export function mensajesDelAviso(aviso: unknown): MensajeDeMeta[] {
+  if (!esObjeto(aviso) || !Array.isArray(aviso.entry)) return []
+  const mensajes: MensajeDeMeta[] = []
+  for (const entrada of aviso.entry) {
+    if (!esObjeto(entrada) || !Array.isArray(entrada.changes)) continue
+    for (const cambio of entrada.changes) {
+      if (!esObjeto(cambio) || cambio.field !== "messages" || !esObjeto(cambio.value) || !Array.isArray(cambio.value.messages)) continue
+      for (const mensaje of cambio.value.messages) if (esObjeto(mensaje)) mensajes.push(mensaje as MensajeDeMeta)
+    }
+  }
+  return mensajes.slice(0, TOPE_DE_MENSAJES_POR_AVISO)
+}
+
+/** El payload del botón que apretó la clienta, si el mensaje es una respuesta a un botón. */
+export function payloadDelMensaje(mensaje: MensajeDeMeta): string | null {
+  if (mensaje.type === "button" && typeof mensaje.button?.payload === "string") return mensaje.button.payload
+  if (mensaje.type === "interactive") {
+    const id = mensaje.interactive?.button_reply?.id ?? mensaje.interactive?.list_reply?.id
+    if (typeof id === "string") return id
+  }
+  return null
+}
+
+/** Una respuesta de texto de servicio, como la entiende `enviarAClientes`. */
+async function responderEnVentana(para: string, texto: string): Promise<ResultadoDeEnvio> {
+  const resultado = await enviarTexto({ para, texto })
+  if (resultado.ok) return { data: { id: resultado.id }, error: null } as ResultadoDeEnvio
+  return { data: null, error: { name: resultado.error, message: "", statusCode: null } } as unknown as ResultadoDeEnvio
+}
+
+function textoDeNoPuedoIr(slug: string, whatsappDelLocal: string | null): string {
+  let enlace: string | null = null
+  try {
+    enlace = `${urlBase()}/reservar/${encodeURIComponent(slug)}`
+  } catch (error) {
+    registrarError("armando el enlace de la respuesta a \"No puedo ir\"", error)
+  }
+  const chatDelLocal = enlaceDeWhatsapp(whatsappDelLocal)
+  const partes = ["Entendido, avisamos al local."]
+  if (enlace) partes.push(`Para reagendar o cancelar tu hora usa el enlace de tu correo de reserva, o reserva otra en ${enlace}`)
+  else partes.push("Para reagendar o cancelar tu hora, usa el enlace de tu correo de reserva.")
+  if (chatDelLocal) partes.push(`También puedes escribirle al local: ${chatDelLocal}`)
+  return partes.join(" ")
+}
+
+async function atender(mensaje: MensajeDeMeta, ahora: Date): Promise<void> {
+  const payload = payloadDelMensaje(mensaje)
+  const dicho = payload === null ? null : leerPayloadDeBoton(payload)
+  if (!dicho) return
+
+  // La cita sale del id firmado; desde acá TODO se acota a SU negocio.
+  const cita = await prisma.appointment.findUnique({
+    where: { id: dicho.citaId },
+    select: {
+      id: true,
+      businessId: true,
+      status: true,
+      startTime: true,
+      customerId: true,
+      customer: { select: { id: true, phone: true, businessId: true } },
+      business: { select: { slug: true, whatsapp: true, timezone: true } },
+    },
+  })
+  if (!cita || !cita.customer || cita.customer.businessId !== cita.businessId) return
+
+  // Quien aprieta tiene que ser la clienta de la cita: un botón reenviado a otro chat no sirve.
+  const quienEscribe = typeof mensaje.from === "string" ? aE164Chile(mensaje.from) : null
+  const telefonoDeLaClienta = aE164Chile(cita.customer.phone)
+  if (!quienEscribe || !telefonoDeLaClienta || quienEscribe !== telefonoDeLaClienta) return
+
+  if (dicho.accion === "confirmo") {
+    await confirmarHoraDeLaCita(prisma, { id: cita.id, businessId: cita.businessId }, ahora)
+    return
+  }
+
+  // "No puedo ir": sólo se contesta por una hora que sigue viva, y una vez por cita.
+  if ((ESTADOS_SIN_RECORDATORIO as readonly string[]).includes(cita.status) || cita.startTime <= ahora) return
+  await enviarAClientes({
+    businessId: cita.businessId,
+    zona: cita.business.timezone,
+    tipo: "recordatorio",
+    canal: "whatsapp",
+    referencia: `${cita.id}:no-voy`,
+    customerId: cita.customer.id,
+    ahora,
+    enviar: () => responderEnVentana(telefonoDeLaClienta.slice(1), textoDeNoPuedoIr(cita.business.slug, cita.business.whatsapp)),
+  })
+}
+
+/**
+ * Procesa un aviso ya autenticado. Un mensaje que falla no frena a los demás
+ * ni hace fallar la respuesta a Meta (que si no, reintenta en bucle).
+ */
+export async function procesarAvisoDeMeta(aviso: unknown, ahora: Date = new Date()): Promise<void> {
+  for (const mensaje of mensajesDelAviso(aviso)) {
+    try {
+      await atender(mensaje, ahora)
+    } catch (error) {
+      registrarError("atendiendo un mensaje de WhatsApp", error)
+    }
+  }
+}

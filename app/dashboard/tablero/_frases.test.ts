@@ -50,6 +50,7 @@ describe("sin rubro: exactamente los textos de siempre", () => {
   })
 
   it("las tarjetas", () => {
+    expect(f.confirmo).toBe("Confirmó")
     expect(f.noVino.boton).toBe("No vino")
     expect(f.noVino.etiqueta("María González, reserva de las 16:00")).toBe("No vino: María González, reserva de las 16:00")
     expect(f.sinCliente).toBe("Sin cliente")

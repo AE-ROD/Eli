@@ -251,6 +251,8 @@ export function seleccionDeAtencion(actor: Actor) {
     voidReason: true,
     // El número de turno de quien se anotó en la fila virtual (#85); null si no.
     filaNumero: true,
+    // Con qué profesional espera (sala de espera); null = sin asignar.
+    esperaConId: true,
     totalCents: puedeVerTodoElTablero(actor),
     services: lineasQueVe(actor),
     payments: pagosQueVe(actor),
@@ -574,6 +576,7 @@ export function formatearAtencion(actor: Actor, atencion: AtencionLeida) {
     anuladaEn: atencion.voidedAt,
     motivoDeAnulacion: atencion.voidReason,
     turno: atencion.filaNumero,
+    esperaConId: atencion.esperaConId,
     lineas: atencion.services.map((linea) => {
       const abono = abonoDeLinea(actor, linea)
       return { ...formatearLinea(linea), comision: comisionDeLinea(actor, linea), ...(abono ? { abono } : {}) }

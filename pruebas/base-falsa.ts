@@ -89,6 +89,7 @@ const POR_DEFECTO: Record<NombreDeModelo, () => Registro> = {
     porConfirmarTrasFaltas: null,
     filaVirtualActiva: false,
     filaVirtualTope: 15,
+    salaTokenHash: null,
     horaValleActiva: false,
     // Default del esquema (etapa 9): el negocio que nadie pasó a Independiente es Equipo.
     plan: "equipo",
@@ -180,6 +181,7 @@ const POR_DEFECTO: Record<NombreDeModelo, () => Registro> = {
     filaFecha: null,
     filaNumero: null,
     filaAvisadaAt: null,
+    esperaConId: null,
   }),
   visitService: () => ({
     serviceId: null,
@@ -372,7 +374,7 @@ const UNICOS: Partial<Record<NombreDeModelo, Unico[]>> = {
   user: [{ campos: ["email"] }, { campos: ["verificacionTokenHash"] }],
   // `negocios_slug_key`, `negocios_userId_key` (un negocio por cuenta) y
   // `negocios_codigoInvitacion_key`.
-  business: [{ campos: ["slug"] }, { campos: ["userId"] }, { campos: ["codigoInvitacion"] }],
+  business: [{ campos: ["slug"] }, { campos: ["userId"] }, { campos: ["codigoInvitacion"] }, { campos: ["salaTokenHash"] }],
   // `miembros_negocio_businessId_userId_key`: una membresía por negocio y cuenta.
   businessMember: [{ campos: ["businessId", "userId"] }],
   visit: [{ campos: ["appointmentId"] }, { campos: ["filaTokenHash"] }, { campos: ["businessId", "filaFecha", "filaNumero"] }],
@@ -498,6 +500,7 @@ const ACCIONES: Partial<Record<NombreDeModelo, [NombreDeModelo, string, Regla][]
     ["liquidacion", "memberId", "no action"], // liquidaciones_memberId_businessId_fkey
     ["movimientoDeLiquidacion", "memberId", "no action"], // movimientos_de_liquidacion_memberId_businessId_fkey
     ["inscripcionEnEspera", "memberId", "set null"], // lista_de_espera_memberId_fkey
+    ["visit", "esperaConId", "set null"], // atenciones_esperaConId_fkey
     ["evolucion", "memberId", "no action"], // evoluciones_memberId_businessId_fkey
     ["prestacionDelPlan", "memberId", "no action"], // prestaciones_del_plan_memberId_businessId_fkey
     ["excepcionDeRepartoDeProtesis", "memberId", "cascade"], // excepciones_de_reparto_de_protesis_memberId_businessId_fkey
@@ -923,6 +926,23 @@ export function crearBaseFalsa() {
   }
 
   /**
+   * El trigger `atenciones_espera_mismo_negocio` (migración
+   * `20261211130000_sala_de_espera`): el profesional con que espera una
+   * atención tiene que ser de su negocio (la FK es simple, no compuesta). Sólo
+   * juzga cuando `esperaConId` se escribe con un valor distinto del que tenía;
+   * el NULL del SET NULL no se revisa. `viejo` es `null` en un INSERT.
+   */
+  function esperaDelMismoNegocio(viejo: Registro | null, nuevo: Registro) {
+    const profesional = nuevo.esperaConId ?? null
+    if (profesional === null) return
+    if (viejo && !distintos(profesional, viejo.esperaConId ?? null)) return
+    const delNegocio = tablas.businessMember.some((m) => m.id === profesional && m.businessId === nuevo.businessId)
+    if (!delNegocio) {
+      throw errorDePrisma("P2003", `atenciones ${String(nuevo.id)}: el profesional de la espera es de otro negocio`)
+    }
+  }
+
+  /**
    * El trigger `atencion_servicios_liquidada_no_se_borra` (misma migración):
    * una línea en una liquidación no se borra mientras su atención exista. Sin
    * atención es la cascada del negocio entero (o de la atención), y pasa.
@@ -1280,6 +1300,7 @@ export function crearBaseFalsa() {
 
   /** Los triggers `BEFORE INSERT` de la base de verdad que la falsa reproduce, en el orden de Postgres (alfabético). */
   const ANTES_DE_INSERTAR: Partial<Record<NombreDeModelo, (nuevo: Registro) => void>> = {
+    visit: (nuevo) => esperaDelMismoNegocio(null, nuevo),
     visitService: (nuevo) => {
       lineaDelMismoNegocio(null, nuevo)
       abonoDeProtesis(null, nuevo)
@@ -1298,6 +1319,7 @@ export function crearBaseFalsa() {
       lineaDelMismoNegocio(viejo, nuevo)
       abonoDeProtesis(viejo, nuevo)
     },
+    visit: esperaDelMismoNegocio,
     evolucion: evolucionInmutable,
     protesis: protesisCongelada,
     eventoDeProtesis: eventoNoSeEdita,

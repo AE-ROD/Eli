@@ -24,6 +24,7 @@ import {
   type ResultadoConCodigo,
 } from "@/lib/peticiones"
 import { mostrarTelefono } from "@/lib/telefono"
+import type { OpcionesDeEspera } from "@/lib/sala-de-espera"
 import { vocabularioDe, type PalabrasDelRubro } from "@/lib/vocabulario"
 import { frasesDelTablero } from "./_frases"
 import type { PaquetesParaCobrar, PaquetesPedidos } from "./_componentes/paquetes-del-cobro"
@@ -129,6 +130,11 @@ export interface Atencion {
   motivoDeAnulacion: string | null
   /** El número de turno de quien se anotó en la fila virtual (#85); `null` si llegó por otro lado. */
   turno: number | null
+  /**
+   * Sala de espera: el id del profesional con quien espera; `null` = sin
+   * asignar ("Próximo turno"). Ausente en una respuesta de antes de la sala.
+   */
+  esperaConId?: string | null
   /** Al profesional le llegan sólo las suyas. */
   lineas: LineaDeServicio[]
   /**
@@ -152,8 +158,15 @@ export interface Reserva {
   titulo: string
   servicioId: string | null
   precio: number | null
+  /** Cuándo confirmó la clienta que va a ir (ISO), o `null`/ausente si todavía no ("Confirmar mi hora"). */
+  confirmadaEn?: string | null
   cliente: { id: string; nombre: string } | null
   profesional: { id: string; nombre: string } | null
+}
+
+/** Si la clienta ya confirmó que va ("Confirmar mi hora"): para la marca "Confirmó" de la tarjeta. */
+export function confirmoLaClienta(reserva: Pick<Reserva, "confirmadaEn">): boolean {
+  return typeof reserva.confirmadaEn === "string" && reserva.confirmadaEn !== ""
 }
 
 export interface ServicioDelCatalogo {
@@ -310,13 +323,14 @@ export async function buscarClientes(
  * sin zona configurada, o una más nueva que la base de zonas del servidor):
  * la trata como si no hubiera venido, en vez de rechazar la llegada.
  */
-export async function marcarLlegada(citaId: string): Promise<ResultadoDeAccion<Atencion>> {
+export async function marcarLlegada(citaId: string, esperaConId?: string | null): Promise<ResultadoDeAccion<Atencion>> {
   const zona = zonaDelDispositivo()
   return conMotivo(
     await pedirConCodigo<Atencion>(
       URL_DE_ATENCIONES,
       "No se pudo marcar la llegada",
-      conJson("POST", { citaId, ...(zona && { zona }) })
+      // Sin `esperaConId` (o null) el servidor decide: el profesional de la reserva o el que se libera primero.
+      conJson("POST", { citaId, ...(zona && { zona }), ...(esperaConId && { esperaConId }) })
     )
   )
 }
@@ -357,6 +371,8 @@ export interface DatosSinReserva {
   cliente: { id: string } | { nuevo: { nombre: string; telefono: string } }
   lineas: LineaPedida[]
   notas: string
+  /** Con quién espera (sala de espera). Sin él, el servidor elige al que se libera primero. */
+  esperaConId?: string | null
 }
 
 /** Llegó alguien sin reserva. */
@@ -379,7 +395,35 @@ export async function anotarSinReserva(datos: DatosSinReserva): Promise<Resultad
         ...cliente,
         ...(datos.lineas.length > 0 && { lineas: datos.lineas }),
         ...(datos.notas.trim() && { notas: datos.notas.trim() }),
+        ...(datos.esperaConId && { esperaConId: datos.esperaConId }),
       })
+    )
+  )
+}
+
+// ─── Sala de espera: con quién espera ────────────────────────────────────────
+
+/**
+ * Las opciones del selector "¿Con quién espera?": cada profesional que trabaja
+ * hoy con su cola, y a quién se asignaría con "Próximo turno más rápido".
+ * `duracion` (minutos) afina la estimación con lo que dura lo que se le va a
+ * hacer. Sólo dueña y encargado: al profesional no se le ofrece elegir.
+ */
+export async function leerOpcionesDeEspera(duracion?: number | null): Promise<Resultado<OpcionesDeEspera>> {
+  const consulta = duracion && duracion > 0 ? `?duracion=${Math.min(480, Math.round(duracion))}` : ""
+  return pedir<OpcionesDeEspera>(`/api/sala/opciones${consulta}`, "No se pudo ver quién está libre")
+}
+
+/** "Cambiar de profesional": con quién espera la atención; `null` la deja sin asignar ("Próximo turno"). */
+export async function cambiarProfesionalDeEspera(
+  id: string,
+  esperaConId: string | null
+): Promise<ResultadoDeAccion<{ esperaConId: string | null }>> {
+  return conMotivo(
+    await pedirConCodigo<{ esperaConId: string | null }>(
+      `/api/sala/espera/${encodeURIComponent(id)}`,
+      "No se pudo cambiar de profesional",
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ esperaConId }) }
     )
   )
 }

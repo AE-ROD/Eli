@@ -26,6 +26,12 @@ describe("sin rubro: exactamente los textos de siempre", () => {
     expect(f.cancelada).toEqual({ por: "Cancelada por", el: "Cancelada el" })
   })
 
+  it("'Confirmar mi hora': la marca y la frase del detalle, con la palabra del rubro", () => {
+    expect(f.confirmo.marca).toBe("Confirmó")
+    expect(f.confirmo.detalle("jueves 10", "18:20")).toBe("Confirmó su cita el jueves 10 a las 18:20")
+    expect(frasesDeLaAgenda(palabrasDe("salon")).confirmo.detalle("jueves 10", "18:20")).toBe("Confirmó su hora el jueves 10 a las 18:20")
+  })
+
   it("el resumen del período y los conteos", () => {
     expect(f.resumenDelPeriodo(true, 0)).toBe("Cargando...")
     expect(f.resumenDelPeriodo(true, 8)).toBe("Cargando...")

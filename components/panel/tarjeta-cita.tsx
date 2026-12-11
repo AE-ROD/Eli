@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Clock, MapPin, Timer } from "lucide-react"
+import { Check, Clock, MapPin, Timer } from "lucide-react"
 import { AvatarUsuario } from "@/components/panel/avatar-usuario"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { frasesDelPanel } from "@/components/panel/frases-del-panel"
@@ -24,6 +24,8 @@ export interface CitaEnTarjeta {
   porConfirmar?: boolean
   /** Sin profesional asignado habiendo equipo (#103): ocupa la hora de todos, y se marca para asignarla. */
   sinProfesional?: boolean
+  /** La clienta confirmó con "Confirmar mi hora" (la agenda del día): se marca "Confirmó". */
+  confirmoLaClienta?: boolean
   /**
    * El nombre de la sede donde se atiende (etapa 9): sólo se pasa con varias
    * sedes activas. Sin él, la tarjeta es la de siempre.
@@ -66,6 +68,17 @@ function MarcaSinProfesional() {
   return (
     <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-dashed border-navy/40 bg-naranja-suave px-2 text-[11px] leading-none font-medium whitespace-nowrap text-navy">
       {tarjetaDeCita.sinProfesional}
+    </span>
+  )
+}
+
+/** "Confirmó": un check discreto, con la palabra (no se entiende sólo por el ícono). */
+function MarcaConfirmo() {
+  const { tarjetaDeCita } = frasesDelPanel(vocabularioDe(useRubroDelPanel()).palabras)
+  return (
+    <span className="inline-flex h-5 shrink-0 items-center gap-1 text-[11px] leading-none font-medium whitespace-nowrap text-navy">
+      <Check className="size-3.5 shrink-0" aria-hidden="true" strokeWidth={2.25} />
+      {tarjetaDeCita.confirmo}
     </span>
   )
 }
@@ -172,6 +185,7 @@ export function TarjetaCita({ cita, compacta = false, onClick }: PropsDeTarjetaC
           <span className="text-sm font-medium tabular-nums">{cita.horaInicio}</span>
           {cita.sede && <MarcaDeSede nombre={cita.sede} />}
           <EstadoDeLaCita estado={cita.estado} porConfirmar={cita.porConfirmar} />
+          {cita.confirmoLaClienta && <MarcaConfirmo />}
           {cita.sinProfesional && <MarcaSinProfesional />}
         </span>
       </Contenedor>
@@ -196,6 +210,7 @@ export function TarjetaCita({ cita, compacta = false, onClick }: PropsDeTarjetaC
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <EstadoDeLaCita estado={cita.estado} porConfirmar={cita.porConfirmar} />
+          {cita.confirmoLaClienta && <MarcaConfirmo />}
           {cita.sinProfesional && <MarcaSinProfesional />}
         </span>
       </span>
@@ -247,6 +262,7 @@ export function FilaDeCita({ cita }: { cita: CitaEnTarjeta }) {
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         <EstadoDeLaCita estado={cita.estado} porConfirmar={cita.porConfirmar} />
+        {cita.confirmoLaClienta && <MarcaConfirmo />}
         {cita.sinProfesional && <MarcaSinProfesional />}
       </span>
     </div>

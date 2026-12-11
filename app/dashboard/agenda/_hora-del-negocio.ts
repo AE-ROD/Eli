@@ -58,3 +58,9 @@ export function diaLargoEn(iso: string, zona: string): string {
   const dia = deTexto(fechaEn(iso, zona))
   return dia ? dia.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }) : ""
 }
+
+/** `jueves 10`: el día del negocio en que cae ese instante, sin mes, para frases como "el jueves 10 a las 18:20". */
+export function diaCortoEn(iso: string, zona: string): string {
+  const dia = deTexto(fechaEn(iso, zona))
+  return dia ? dia.toLocaleDateString("es-CL", { weekday: "long", day: "numeric" }) : ""
+}

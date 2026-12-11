@@ -36,6 +36,8 @@ export function frasesDelPanel(palabras: PalabrasDelRubro) {
       noVino: etiquetas.noVino,
       /** "Sin profesional" / "Sin estilista" / "Sin odontólogo". */
       sinProfesional: `Sin ${profesional.singular}`,
+      /** La clienta confirmó con "Confirmar mi hora": la marca discreta de la tarjeta. */
+      confirmo: "Confirmó",
     },
 
     /** Los tres primeros pasos, con las palabras del rubro de quien reserva y de lo que se ofrece. */
