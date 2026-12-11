@@ -32,6 +32,16 @@ describe("sin rubro: exactamente los textos de siempre", () => {
     expect(frasesDeLaAgenda(palabrasDe("salon")).confirmo.detalle("jueves 10", "18:20")).toBe("Confirmó su hora el jueves 10 a las 18:20")
   })
 
+  it("'No puedo ir': la marca, la frase del detalle y el botón, con la palabra del rubro", () => {
+    expect(f.avisoNoPuedeIr.marca).toBe("Avisó que no puede ir")
+    expect(f.avisoNoPuedeIr.detalle("jueves 10", "18:20")).toBe("Avisó que no puede ir el jueves 10 a las 18:20")
+    expect(f.avisoNoPuedeIr.mantener).toBe("Mantener la cita")
+    expect(f.avisoNoPuedeIr.explicacion).toBe("La cita sigue agendada. Decide si la cancelas o la mantienes.")
+    const salon = frasesDeLaAgenda(palabrasDe("salon")).avisoNoPuedeIr
+    expect(salon.mantener).toBe("Mantener la hora")
+    expect(salon.explicacion).toBe("La hora sigue agendada. Decide si la cancelas o la mantienes.")
+  })
+
   it("el resumen del período y los conteos", () => {
     expect(f.resumenDelPeriodo(true, 0)).toBe("Cargando...")
     expect(f.resumenDelPeriodo(true, 8)).toBe("Cargando...")

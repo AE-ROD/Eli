@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { json, simularRespuesta } from "@/pruebas/respuestas"
 import { vocabularioDe } from "@/lib/vocabulario"
-import { aQuienBloquea, bloqueoEstaTarde, bloqueoTodoElDia, borradorParaAgendarOtra, asignarProfesional, cambiarEstadoDeCita, citaPorConfirmar, conEstadoNuevo, confirmoSuHora, precioDeLosServicios, crearBloqueo, crearCita, destacaSinProfesional, hayProfesionales, moverCita, nombreDelProfesional, opcionesDeProfesional, precioDeLaCita, quienCancelo, serviciosParaElProfesional, idsDeServiciosElegidos, quitarBloqueo, reactivarCita, leerCatalogoDeLaCita, leerCitas, buscarClientes, leerClienteParaLaCita, llegadaALaAgenda, type Bloqueo, type Cita, type DatosDeNuevaCita } from "./_datos"
+import { aQuienBloquea, avisoNoPuedeIr, diaDeLaLlegada, mantenerLaHora, bloqueoEstaTarde, bloqueoTodoElDia, borradorParaAgendarOtra, asignarProfesional, cambiarEstadoDeCita, citaPorConfirmar, conEstadoNuevo, confirmoSuHora, precioDeLosServicios, crearBloqueo, crearCita, destacaSinProfesional, hayProfesionales, moverCita, nombreDelProfesional, opcionesDeProfesional, precioDeLaCita, quienCancelo, serviciosParaElProfesional, idsDeServiciosElegidos, quitarBloqueo, reactivarCita, leerCatalogoDeLaCita, leerCitas, buscarClientes, leerClienteParaLaCita, llegadaALaAgenda, type Bloqueo, type Cita, type DatosDeNuevaCita } from "./_datos"
 
 /** El cuerpo JSON con que se llamó a `fetch`. */
 const cuerpoEnviado = (fetchFalso: ReturnType<typeof simularRespuesta>) =>
@@ -453,6 +453,47 @@ describe("confirmoSuHora: la marca \"Confirmó\" de la agenda", () => {
     expect(
       conEstadoNuevo(cita, { status: "completada", confirmadaPorClienteEn: "2026-12-10T21:20:00.000Z" }).confirmadaPorClienteEn
     ).toBe("2026-12-10T21:20:00.000Z")
+  })
+})
+
+describe("avisoNoPuedeIr: la marca \"Avisó que no puede ir\" de la agenda", () => {
+  const AVISO = "2026-12-10T21:20:00.000Z"
+
+  it("sólo si la clienta avisó y la hora sigue agendada (pendiente o confirmada)", () => {
+    expect(avisoNoPuedeIr({ status: "pendiente", avisoNoPuedeIrEn: AVISO })).toBe(true)
+    expect(avisoNoPuedeIr({ status: "confirmada", avisoNoPuedeIrEn: AVISO })).toBe(true)
+    expect(avisoNoPuedeIr({ status: "pendiente", avisoNoPuedeIrEn: null })).toBe(false)
+    expect(avisoNoPuedeIr({ status: "pendiente" })).toBe(false)
+    for (const status of ["cancelada", "completada", "no-asistio", "en-progreso"]) {
+      expect(avisoNoPuedeIr({ status, avisoNoPuedeIrEn: AVISO }), status).toBe(false)
+    }
+  })
+
+  it("conEstadoNuevo: cancelar lo borra (viene null) y otro estado lo deja como lo mandó el servidor", () => {
+    const cita = { id: "c1", status: "pendiente", avisoNoPuedeIrEn: AVISO } as Cita
+    expect(conEstadoNuevo(cita, { status: "cancelada", avisoNoPuedeIrEn: null }).avisoNoPuedeIrEn).toBeNull()
+    expect(conEstadoNuevo(cita, { status: "confirmada", avisoNoPuedeIrEn: AVISO }).avisoNoPuedeIrEn).toBe(AVISO)
+  })
+
+  it("mantenerLaHora: POST a /api/citas/<id>/mantener-la-hora, con el id escapado", async () => {
+    const fetchFalso = simularRespuesta(json({ id: "c 1", avisoNoPuedeIrEn: null }))
+    const resultado = await mantenerLaHora("c 1")
+    expect(resultado.ok && resultado.datos).toEqual({ id: "c 1", avisoNoPuedeIrEn: null })
+    expect(fetchFalso.mock.calls[0][0]).toBe("/api/citas/c%201/mantener-la-hora")
+    expect((fetchFalso.mock.calls[0][1] as RequestInit).method).toBe("POST")
+  })
+
+  it("mantenerLaHora: con 404 (cita ajena) devuelve el error", async () => {
+    simularRespuesta(json({ error: "Cita no encontrada" }, 404))
+    expect(await mantenerLaHora("ajena")).toMatchObject({ ok: false, error: "Cita no encontrada" })
+  })
+
+  it("el botón del correo llega con ?dia=AAAA-MM-DD: se abre ese día y la dirección queda limpia", () => {
+    expect(diaDeLaLlegada("?dia=2026-12-11")).toEqual(new Date(2026, 11, 11))
+    expect(diaDeLaLlegada("")).toBeNull()
+    expect(diaDeLaLlegada("?dia=2026-02-31")).toBeNull()
+    expect(diaDeLaLlegada("?dia=mañana")).toBeNull()
+    expect(llegadaALaAgenda("?nueva=1&dia=2026-12-11&vista=dia")).toEqual({ nueva: true, clienteId: null, resto: "vista=dia" })
   })
 })
 

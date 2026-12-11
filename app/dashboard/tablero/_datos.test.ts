@@ -6,6 +6,7 @@ import {
   anularAtencion,
   aplicarSondeo,
   buscarClientes,
+  avisoNoPuedeIr,
   confirmoLaClienta,
   cobroPedidoEnLaDireccion,
   destinoDelCobro,
@@ -341,5 +342,13 @@ describe("confirmoLaClienta: la marca 'Confirmó' de Reservas de hoy", () => {
     expect(confirmoLaClienta({ confirmadaEn: "2026-10-05T21:20:00.000Z" })).toBe(true)
     expect(confirmoLaClienta({ confirmadaEn: null })).toBe(false)
     expect(confirmoLaClienta({})).toBe(false)
+  })
+})
+
+describe("avisoNoPuedeIr: la marca 'Avisó que no puede ir' de Reservas de hoy", () => {
+  it("sólo con la fecha en que avisó; sin ella, o sin la clave (el sondeo viejo), no", () => {
+    expect(avisoNoPuedeIr({ avisoNoPuedeIrEn: "2026-10-05T21:20:00.000Z" })).toBe(true)
+    expect(avisoNoPuedeIr({ avisoNoPuedeIrEn: null })).toBe(false)
+    expect(avisoNoPuedeIr({})).toBe(false)
   })
 })
