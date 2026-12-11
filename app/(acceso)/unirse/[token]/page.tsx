@@ -138,6 +138,11 @@ export default function PaginaUnirse() {
       return
     }
 
+    // Ya quedó aceptada. Al iniciar sesión, la sesión tendrá el correo de la
+    // invitación y el efecto de arriba querría aceptarla de nuevo (un 410 de
+    // más y un aviso de error mientras se entra al panel).
+    yaIntento.current = true
+
     // Si la cuenta ya existía (con una sesión de esa cuenta), aceptar sólo
     // sumó el negocio: se entra a él sin contraseña nueva.
     if (!resultado.datos.cuentaNueva) {

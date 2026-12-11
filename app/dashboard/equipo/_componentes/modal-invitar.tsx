@@ -128,7 +128,7 @@ export function ModalInvitar({ abierto, onCerrar, onInvitado }: PropsDeModalInvi
               <CuadroDeIcono icono={MailCheck} color="turquesa" tamano="lg" />
               <p role="status" className="mt-4 text-pretty text-texto-2">
                 <strong className="font-medium break-words text-navy">{nombre}</strong> recibirá un correo en{" "}
-                <strong className="font-medium break-all text-navy">{email}</strong> con el enlace para crear su cuenta.
+                <strong className="font-medium break-all text-navy">{email}</strong> con el enlace para unirse al equipo.
               </p>
             </div>
           ) : (

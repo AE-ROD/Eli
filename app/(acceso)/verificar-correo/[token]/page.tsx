@@ -136,7 +136,7 @@ export default function PaginaVerificarCorreo() {
           clave="vencido"
           antetitulo="Tu cuenta"
           titulo="Este enlace ya no sirve"
-          bajada="Venció o ya se usó. Te mandamos uno nuevo a tu correo y lo confirmas desde ahí."
+          bajada={`Venció o ya se usó. Pide uno nuevo: te lo mandamos a ${salida.email} y lo confirmas desde ahí.`}
         >
           <form className="flex flex-col gap-5" onSubmit={(e) => pedirOtro(e, salida.email)}>
             <AvisoDeError mensaje={error} />

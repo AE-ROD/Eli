@@ -92,16 +92,17 @@ export function FormularioDeNegocio({ salidas }: PropsDeFormularioDeNegocio) {
   return (
     <MarcoDeAcceso
       arriba={
-        salio && (
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
+          {salio && (
             <AvisoDeSalida negocios={salidas}>
               Si quieres usar Eli para tu propio negocio, puedes crearlo acá abajo.
             </AvisoDeSalida>
-            <Boton variante="enlace" tamano="sm" className="self-start" onClick={() => signOut({ callbackUrl: "/iniciar-sesion" })}>
-              Cerrar sesión
-            </Boton>
-          </div>
-        )
+          )}
+          {/* Sin negocio no hay panel desde donde salir: la salida va acá, también cuando no hay aviso. */}
+          <Boton variante="enlace" tamano="sm" className="self-start" onClick={() => signOut({ callbackUrl: "/iniciar-sesion" })}>
+            Cerrar sesión
+          </Boton>
+        </div>
       }
       antetitulo={salio ? "Opcional" : "Último paso"}
       titulo={salio ? "Crea tu propio negocio" : "Cuéntanos de tu negocio"}
