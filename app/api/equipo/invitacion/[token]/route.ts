@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { obtenerIp, verificarLimite } from "@/lib/rate-limit"
 import { hashDeToken } from "@/lib/tokens"
+import { normalizarEmail } from "@/lib/validaciones"
 
 // GET /api/equipo/invitacion/[token] — consultar datos de la invitación (público).
 // Lo pide cualquiera que tenga el enlace, así que responde sólo lo que la
@@ -40,7 +41,17 @@ export async function GET(
     return NextResponse.json({ error: "Esta invitación ha expirado" }, { status: 410 })
   }
 
+  // Si ese correo ya tiene cuenta en Eli: la pantalla ofrece iniciar sesión en
+  // vez de pedir una contraseña nueva que el servidor rechazaría. Quien tiene
+  // el enlace ya ve el correo en la pantalla, así que esto no le revela nada
+  // de otras cuentas.
+  const cuenta = await prisma.user.findFirst({
+    where: { email: { equals: normalizarEmail(invitacion.email), mode: "insensitive" } },
+    select: { id: true },
+  })
+
   return NextResponse.json({
+    cuentaExistente: !!cuenta,
     nombre: invitacion.name,
     email: invitacion.email,
     rol: invitacion.role,

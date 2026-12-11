@@ -103,6 +103,8 @@ export async function restablecerContrasena(token: string, contrasena: string): 
 
 /** Lo que se muestra de una invitación antes de aceptarla. */
 export interface Invitacion {
+  /** El correo invitado ya tiene cuenta en Eli: se entra con ella en vez de crear una contraseña. */
+  cuentaExistente?: boolean
   nombre: string
   email: string
   rol: string

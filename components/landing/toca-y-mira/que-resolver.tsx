@@ -67,7 +67,7 @@ const OPCIONES: readonly Opcion[] = [
     lineas: [
       "Cada servicio lleva su profesional y su precio, y cada profesional ve solo lo que le toca.",
       "Cobran el dueño y el encargado; el profesional atiende.",
-      "La comisión de cada profesional se calcula al cobrar, con el porcentaje que tú fijas.",
+      "Cuando cobras, Eli calcula solo cuánto le toca a cada profesional, según el porcentaje que tú defines.",
     ],
   },
 ]

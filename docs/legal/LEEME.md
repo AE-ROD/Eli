@@ -29,12 +29,12 @@ En los textos hay dos tipos de marcas:
 
 | Marcador | Qué es |
 |---|---|
-| `[[RAZÓN SOCIAL]]` | Nombre legal de la empresa dueña de Eli. El pie de la web dice "Sistema One", sin "SpA", porque la sociedad no está confirmada. Si todavía no hay sociedad, el contrato sería con una persona natural: avisar al abogado |
-| `[[RUT]]` | RUT de esa empresa |
-| `[[DOMICILIO]]` | Dirección legal (calle, número, comuna, ciudad) |
+| `Sistema One SpA` | Nombre legal de la empresa dueña de Eli. El pie de la web dice "Sistema One", sin "SpA", porque la sociedad no está confirmada. Si todavía no hay sociedad, el contrato sería con una persona natural: avisar al abogado |
+| `78.545.693-9` | RUT de esa empresa |
+| `Av. Irarrázaval N.º 2401, Of. 607, comuna de Ñuñoa, Región Metropolitana` | Dirección legal (calle, número, comuna, ciudad) |
 | `[[REPRESENTANTE LEGAL]]` | Nombre de quien representa a la empresa |
-| `[[CORREO DE CONTACTO]]` | Correo para temas del contrato y la cuenta |
-| `[[CORREO DE PRIVACIDAD]]` | Correo para solicitudes sobre datos personales (puede ser el mismo, pero debe leerse todos los días) |
+| `admin@sistemaone.com` | Correo para temas del contrato y la cuenta |
+| `admin@sistemaone.com` | Correo para solicitudes sobre datos personales (puede ser el mismo, pero debe leerse todos los días) |
 | `[[FECHA DE VIGENCIA]]` | Día en que se publican los textos |
 
 ### Los revisa el dueño en el panel de cada proveedor

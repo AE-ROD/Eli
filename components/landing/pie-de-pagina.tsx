@@ -62,7 +62,7 @@ export function PieDePagina() {
               el año del pie: se acepta el del servidor sin avisar.
             */}
             <p suppressHydrationWarning className="text-[12.5px] font-medium uppercase tracking-[0.14em]">
-              © {año} Eli · Sistema One
+              © {año} Eli · Sistema One SpA
             </p>
             <p className="text-[12.5px] font-medium uppercase tracking-[0.14em]">
               Reservas{" "}

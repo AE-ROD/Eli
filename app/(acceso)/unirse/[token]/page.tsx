@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { CircleCheck, WifiOff } from "lucide-react"
 import { Boton } from "@/components/comunes/boton"
@@ -64,6 +64,7 @@ export default function PaginaUnirse() {
   const conSuCuenta = !!invitacion && !!sesion?.user?.id && normalizar(sesion.user.email) === normalizar(invitacion.email)
   const volverAca = `/iniciar-sesion?volver=${encodeURIComponent(`/unirse/${token}`)}`
 
+
   /**
    * Entra al negocio que se acaba de sumar: `update({ contexto })` y el
    * servidor lo verifica contra la base. Si no lo toma (la sesión es de otra
@@ -100,6 +101,17 @@ export default function PaginaUnirse() {
     }
     await entrarAlContexto(resultado.datos.contexto)
   }
+
+  // Quien abre su invitación ya con la sesión de su cuenta no tiene nada más
+  // que decidir: se une solo (una sola vez; si falla, queda el botón).
+  const yaIntento = useRef(false)
+  const unirseSolo = estado === "valida" && conSuCuenta
+  useEffect(() => {
+    if (!unirseSolo || yaIntento.current) return
+    yaIntento.current = true
+    void aceptarConSuCuenta()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al tener su cuenta lista
+  }, [unirseSolo])
 
   const aceptar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -278,6 +290,27 @@ export default function PaginaUnirse() {
           <AvisoDeError mensaje={error} />
           <Boton onClick={aceptarConSuCuenta} tamano="lg" cargando={enviando} className="w-full">
             Unirme con mi cuenta
+          </Boton>
+        </div>
+      </MarcoDeAcceso>
+    )
+  }
+
+  // Ese correo ya tiene cuenta y no se entró con ella: iniciar sesión y se une solo.
+  if (invitacion?.cuentaExistente) {
+    return (
+      <MarcoDeAcceso
+        clave="con-cuenta-sin-sesion"
+        modulo="equipo"
+        arriba={ICONO_DEL_EQUIPO}
+        antetitulo="Invitación al equipo"
+        titulo={`Únete a ${invitacion?.negocio ?? ""}`}
+        bajada={`Hola, ${invitacion?.nombre ?? ""}. Ya tienes una cuenta en Eli con este correo: inicia sesión y te sumas al equipo al tiro. Tus otros negocios siguen igual.`}
+      >
+        {datosDeLaInvitacion}
+        <div className="mt-6 flex flex-col gap-5">
+          <Boton href={volverAca} tamano="lg" className="w-full">
+            Iniciar sesión y unirme
           </Boton>
         </div>
       </MarcoDeAcceso>

@@ -11,6 +11,7 @@ vi.mock("@/lib/rate-limit", () => ({
 
 const prismaMock = {
   workerInvitation: { findUnique: vi.fn() },
+  user: { findFirst: vi.fn<(...args: unknown[]) => Promise<{ id: string } | null>>(async () => null) },
 }
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }))
@@ -81,11 +82,26 @@ describe("GET /api/equipo/invitacion/[token]", () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
+      cuentaExistente: false,
       nombre: "Carla Profesional",
       email: "carla@uno.test",
       rol: "worker",
       negocio: "Salón Uno",
       rubro: "salon",
+    })
+  })
+
+  it("dice si ese correo ya tiene cuenta, para ofrecer iniciar sesión en vez de crear una contraseña", async () => {
+    const { GET } = await import("./route")
+    prismaMock.workerInvitation.findUnique.mockResolvedValueOnce(invitacionVigente)
+    prismaMock.user.findFirst.mockResolvedValueOnce({ id: "u-carla" })
+
+    const res = await GET(pedidoFalso(), { params: Promise.resolve({ token: "abc" }) })
+
+    expect((await res.json()).cuentaExistente).toBe(true)
+    expect(prismaMock.user.findFirst).toHaveBeenCalledWith({
+      where: { email: { equals: "carla@uno.test", mode: "insensitive" } },
+      select: { id: true },
     })
   })
 })

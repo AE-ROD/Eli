@@ -3,7 +3,7 @@
 > **BORRADOR — no publicar sin revisión de un abogado.**
 > Este texto no es asesoría legal. Describe cómo funciona Eli hoy según el
 > repositorio (ver `docs/legal/LEEME.md`). Los datos entre dobles corchetes,
-> como `[[RAZÓN SOCIAL]]`, faltan y están listados en ese archivo.
+> como `Sistema One SpA`, faltan y están listados en ese archivo.
 
 **Vigencia:** desde el [[FECHA DE VIGENCIA]].
 
@@ -11,9 +11,9 @@
 
 ## 1. Quiénes somos y a quién le hablan estos términos
 
-Eli (eliagenda.com) es un servicio de [[RAZÓN SOCIAL]], RUT [[RUT]], con
-domicilio en [[DOMICILIO]], representada por [[REPRESENTANTE LEGAL]] ("Eli",
-"nosotros"). Para escribirnos: [[CORREO DE CONTACTO]].
+Eli (eliagenda.com) es un servicio de Sistema One SpA, RUT 78.545.693-9, con
+domicilio en Av. Irarrázaval N.º 2401, Of. 607, comuna de Ñuñoa, Región Metropolitana, representada por [[REPRESENTANTE LEGAL]] ("Eli",
+"nosotros"). Para escribirnos: admin@sistemaone.com.
 
 Estos términos son el acuerdo entre Eli y **el negocio que crea una cuenta**
 ("el negocio", "tú"): un salón de belleza, una barbería, un salón de uñas, un
@@ -65,7 +65,7 @@ anticipación razonable (ver la sección 13).
   al día. El rubro se elige al crear la cuenta y no se cambia después.
 - **Tu contraseña es tuya.** Eres responsable de cuidarla y de lo que se haga
   con tu cuenta. Si crees que alguien entró sin permiso, restablece la contraseña
-  con "¿Olvidaste tu contraseña?" (eso cierra todas las sesiones abiertas) y avísanos a [[CORREO DE CONTACTO]].
+  con "¿Olvidaste tu contraseña?" (eso cierra todas las sesiones abiertas) y avísanos a admin@sistemaone.com.
 - **Una cuenta, varios negocios.** Una misma persona puede ser dueña de un
   negocio y además ser parte del equipo de otros. En cada momento trabaja con
   uno solo.
@@ -180,7 +180,7 @@ pueden cambiar.
 
 ## 8. Marca y programa
 
-Eli, su marca, su diseño y su código son de [[RAZÓN SOCIAL]]. Te damos un
+Eli, su marca, su diseño y su código son de Sistema One SpA. Te damos un
 derecho de uso personal del negocio, no exclusivo e intransferible, mientras
 tengas la cuenta. No puedes copiar, descompilar ni crear obras derivadas del
 programa.
@@ -252,7 +252,7 @@ Dentro de ese marco:
 ## 12. Suspensión y término de la cuenta
 
 - **Tú puedes cerrar la cuenta cuando quieras**, sin costo y sin dar motivo,
-  escribiendo a [[CORREO DE CONTACTO]] desde el correo de la cuenta.
+  escribiendo a admin@sistemaone.com desde el correo de la cuenta.
 
   > POR CONFIRMAR: hoy el panel no tiene un botón para cerrar la cuenta; se hace
   > a pedido. Ver LEEME, "Diferencias".
@@ -311,4 +311,4 @@ Si una cláusula se declara inválida, las demás siguen vigentes.
 
 ## 16. Contacto
 
-[[RAZÓN SOCIAL]] · [[DOMICILIO]] · [[CORREO DE CONTACTO]]
+Sistema One SpA · Av. Irarrázaval N.º 2401, Of. 607, comuna de Ñuñoa, Región Metropolitana · admin@sistemaone.com

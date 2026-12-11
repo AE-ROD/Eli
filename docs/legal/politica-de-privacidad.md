@@ -3,7 +3,7 @@
 > **BORRADOR — no publicar sin revisión de un abogado.**
 > Este texto no es asesoría legal. Describe lo que Eli hace hoy con los datos
 > según el repositorio (ver `docs/legal/LEEME.md`). Los datos entre dobles
-> corchetes, como `[[RAZÓN SOCIAL]]`, faltan y están listados en ese archivo.
+> corchetes, como `Sistema One SpA`, faltan y están listados en ese archivo.
 
 **Vigencia:** desde el [[FECHA DE VIGENCIA]].
 
@@ -11,8 +11,8 @@
 
 ## 1. Quién es quién
 
-Eli (eliagenda.com) es un servicio de [[RAZÓN SOCIAL]], RUT [[RUT]], con
-domicilio en [[DOMICILIO]]. Contacto de privacidad: [[CORREO DE PRIVACIDAD]].
+Eli (eliagenda.com) es un servicio de Sistema One SpA, RUT 78.545.693-9, con
+domicilio en Av. Irarrázaval N.º 2401, Of. 607, comuna de Ñuñoa, Región Metropolitana. Contacto de privacidad: admin@sistemaone.com.
 
 Eli es un programa que usan salones, barberías, salones de uñas, centros de
 estética y clínicas dentales para llevar su agenda, sus clientes y sus cobros.
@@ -269,7 +269,7 @@ Además, sin pedirle nada a nadie, puedes:
 - salir de la lista de espera o de la fila con su enlace.
 
 Si el negocio no te responde, o no sabes cuál es, escríbenos a
-[[CORREO DE PRIVACIDAD]]. Eli no modifica por su cuenta los datos que un
+admin@sistemaone.com. Eli no modifica por su cuenta los datos que un
 negocio tiene de sus clientes, pero le hará llegar tu solicitud y le prestará la
 ayuda técnica que necesite para responderte.
 
@@ -395,7 +395,7 @@ Tienes derecho a:
 
 **Cómo ejercerlos**
 
-- **Si tienes cuenta en Eli:** escribe a [[CORREO DE PRIVACIDAD]] desde el
+- **Si tienes cuenta en Eli:** escribe a admin@sistemaone.com desde el
   correo de tu cuenta. Tu nombre y tu foto puedes cambiarlos tú en el panel.
 - **Si eres cliente o paciente de un negocio:** primero ante ese negocio
   (parte B.7).
@@ -463,7 +463,7 @@ datos), avisaremos por correo a los negocios con cuenta con al menos
 
 ## Contacto
 
-[[RAZÓN SOCIAL]] · [[DOMICILIO]] · [[CORREO DE PRIVACIDAD]]
+Sistema One SpA · Av. Irarrázaval N.º 2401, Of. 607, comuna de Ñuñoa, Región Metropolitana · admin@sistemaone.com
 
 > POR CONFIRMAR por el abogado: si Eli debe o le conviene designar un delegado
 > de protección de datos y publicar aquí su contacto.
