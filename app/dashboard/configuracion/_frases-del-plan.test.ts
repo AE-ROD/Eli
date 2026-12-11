@@ -68,9 +68,9 @@ describe("las frases del plan, sin rubro", () => {
   })
 
   it("el precio sale de lib/precios.ts", () => {
-    expect(f.modal.precio("independiente", "Independiente")).toBe("El plan Independiente cuesta $9.990/mes (IVA incluido).")
+    expect(f.modal.precio("independiente", "Independiente")).toBe("El plan Independiente cuesta $9.990/mes (+ IVA).")
     expect(f.modal.precio("equipo", "Equipo")).toBe(
-      "El plan Equipo cuesta $34.990/mes (IVA incluido · 5 personas que atienden · +$4.990/mes por cada persona más)."
+      "El plan Equipo cuesta $34.990/mes (+ IVA · 5 personas que atienden · +$4.990/mes por cada persona más)."
     )
   })
 

@@ -111,7 +111,7 @@ export function frasesDelPlan(palabras: PalabrasDelRubro) {
         atiendesTu: "Pasas a atender sólo tú: ya no podrás invitar a nadie.",
         sedes: `Podrás tener hasta ${MAX_SEDES} sedes, cada una con su horario por día. Tu dirección de hoy sigue siendo la dirección ${del(negocio)}; la conviertes en sede desde “Sedes y horarios”.`,
       },
-      /** «El plan Independiente cuesta $9.990/mes (IVA incluido).» */
+      /** «El plan Independiente cuesta $9.990/mes (+ IVA).» */
       precio: (destino: PlanId, nombre: string): string => {
         const { texto, nota } = precioDelPlan(destino)
         return `El plan ${nombre} cuesta ${texto} (${nota}).`

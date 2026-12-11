@@ -99,7 +99,7 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeM
       {abierto && (
         <MarcoDeModal
           titulo="Dos planes, según cómo trabajas"
-          descripcion="Independiente es para atender solo, en uno o varios lugares. Equipo es para una clínica o un negocio con equipo. En pesos chilenos, con IVA incluido."
+          descripcion="Independiente es para atender solo, en uno o varios lugares. Equipo es para una clínica o un negocio con equipo. En pesos chilenos, más IVA."
           ancho="xl"
           alCerrar={onCerrar}
         >
@@ -124,7 +124,7 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeM
               insignia="Para quien atiende solo"
               nombre="Independiente"
               precio={PRECIO_INDEPENDIENTE}
-              nota="IVA incluido"
+              nota="+ IVA"
               fondo="bg-azul-suave"
               esTuPlan={tuPlan === "independiente"}
             >
@@ -139,7 +139,7 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeM
               insignia={precios.paraElNegocioConEquipo}
               nombre="Equipo"
               precio={PRECIO_EQUIPO}
-              nota={`IVA incluido · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden · +${adicional}/mes por cada persona más`}
+              nota={`+ IVA · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden · +${adicional}/mes por cada persona más`}
               fondo="bg-turquesa-suave"
               esTuPlan={tuPlan === "equipo"}
             >

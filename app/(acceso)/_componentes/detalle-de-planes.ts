@@ -14,7 +14,7 @@ export interface DetalleDePlan {
   nombre: string
   /** "Trabajas por tu cuenta" / "Tienes una clínica o un equipo". */
   descripcion: string
-  /** Lo que cuesta al mes, con IVA incluido y sin adicionales: `$9.990`. */
+  /** Lo que cuesta al mes, más IVA y sin adicionales: `$9.990`. */
   precio: string
   /** Tres líneas con lo que el plan permite y lo que no. */
   vinetas: readonly string[]

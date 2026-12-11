@@ -1,7 +1,7 @@
 import { esPlanValido, type PlanId } from "@/lib/planes"
 
 /**
- * Los precios de Eli, en pesos chilenos con IVA incluido y cobro sólo mensual
+ * Los precios de Eli, en pesos chilenos más IVA y cobro sólo mensual
  * (`docs/PRODUCTO.md`, sección 4). La landing, su calculadora y el modal de
  * precios del panel leen de acá: un precio escrito a mano en una pantalla
  * queda viejo cuando cambia éste.
@@ -52,7 +52,7 @@ export interface CalculoDePrecio {
   adicionales: number
   /** `adicionales` por `PRECIO_PERSONA_ADICIONAL`. */
   montoAdicional: number
-  /** Lo que se pagaría al mes, IVA incluido. */
+  /** Lo que se pagaría al mes, sin IVA (se suma el 19 %). */
   total: number
 }
 

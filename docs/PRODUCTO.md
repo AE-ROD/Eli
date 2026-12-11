@@ -209,7 +209,7 @@ No se cobra comisión sobre las reservas. Eli **administra** el dinero del negoc
 
 ### Precios (decidido)
 
-En pesos chilenos, **con IVA incluido** y **cobro sólo mensual** (no hay plan anual). Los dos planes traen las mismas funciones de agenda, reservas, clientes, comisiones y reportes; lo que cambia es quién atiende y cuántos locales tiene el negocio (abajo, "Los planes en el producto").
+En pesos chilenos, **más IVA** y **cobro sólo mensual** (no hay plan anual). Los dos planes traen las mismas funciones de agenda, reservas, clientes, comisiones y reportes; lo que cambia es quién atiende y cuántos locales tiene el negocio (abajo, "Los planes en el producto").
 
 | Plan | Precio | Para quién |
 |---|---|---|

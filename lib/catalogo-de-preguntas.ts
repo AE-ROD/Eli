@@ -797,7 +797,7 @@ export const CATALOGO: readonly PreguntaDelCatalogo[] = [
     pregunta: "¿Cuánto cuesta Eli?",
     respuesta: [
       `Independiente: ${formatearPesos(PRECIO_INDEPENDIENTE)} al mes, para cuando solo tú atiendes. Equipo: ${formatearPesos(PRECIO_EQUIPO)} al mes con hasta ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden, y ${formatearPesos(PRECIO_PERSONA_ADICIONAL)} al mes por cada persona más.`,
-      "Los precios incluyen IVA y se pagan mes a mes; no hay plan anual. Los dos planes traen todas las funciones.",
+      "Los precios no incluyen IVA (se les suma el 19 %) y se pagan mes a mes; no hay plan anual. Los dos planes traen todas las funciones.",
     ],
     palabrasClave: ["precio", "valor", "plan", "mensualidad", "suscripción", "costo", "independiente", "equipo"],
   },

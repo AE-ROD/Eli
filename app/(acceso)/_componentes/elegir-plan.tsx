@@ -45,7 +45,7 @@ const TARJETA =
 
 /**
  * Elegir el plan al crear la cuenta: dos tarjetas, una por plan, con lo que
- * cuesta (`lib/precios.ts`, IVA incluido y al mes), a quién le sirve y lo que
+ * cuesta (`lib/precios.ts`, + IVA y al mes), a quién le sirve y lo que
  * permite. Es obligatorio: sin plan no se avanza, y el mensaje va debajo.
  *
  * Son radios nativos, como `GrupoDeOpciones`: el lector de pantalla dice cuál
@@ -161,7 +161,7 @@ export function ElegirPlan({ plan, alElegir, rubro, error, leyenda = "Tu plan" }
                       {detalle.precio}
                     </span>
                     <span className="text-sm">al mes</span>
-                    <span className="text-xs text-texto-2">· IVA incluido</span>
+                    <span className="text-xs text-texto-2">· + IVA</span>
                   </p>
                   <ul className="mt-3 flex flex-col gap-1.5 text-sm">
                     {detalle.vinetas.map((vineta) => (

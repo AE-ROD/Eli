@@ -409,7 +409,7 @@ export const CHEQUEOS: Partial<Record<NombreDeModelo, Chequeo[]>> = {
     chequeo("lista_de_espera_avisos_check", (f) => MAYOR_O_IGUAL(f.avisos, 0)),
   ],
   envioAClientes: [
-    chequeo("envios_a_clientes_tipo_check", (f) => EN(f.tipo, ["lista-de-espera", "te-toca", "resena", "contacto-manual"])),
+    chequeo("envios_a_clientes_tipo_check", (f) => EN(f.tipo, ["lista-de-espera", "te-toca", "resena", "contacto-manual", "recordatorio", "confirmacion-de-reserva"])),
     chequeo("envios_a_clientes_canal_check", (f) => EN(f.canal, ["correo", "whatsapp", "manual"])),
     chequeo("envios_a_clientes_categoria_check", (f) => EN(f.categoria, ["servicio", "promocional"])),
   ],

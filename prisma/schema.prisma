@@ -573,6 +573,8 @@ model Appointment {
   canceladaEn     DateTime?
   // Cuándo se mandó el recordatorio. No null = ya salió y no se repite.
   reminderSentAt  DateTime?
+  /// Cuándo la clienta confirmó que va a ir (`Confirmar mi hora`). No cambia `status`.
+  confirmadaPorClienteEn DateTime?
 
   // La atención que nació de esta reserva, si el cliente ya llegó.
   visit Visit?

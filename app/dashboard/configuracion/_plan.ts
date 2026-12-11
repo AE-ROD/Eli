@@ -32,7 +32,7 @@ export function otroPlan(actual: PlanId): PlanId {
 }
 
 export interface PrecioDelPlan {
-  /** En pesos, con IVA. */
+  /** En pesos, sin IVA (se suma el 19 %). */
   monto: number
   /** «$9.990/mes». */
   texto: string
@@ -43,12 +43,12 @@ export interface PrecioDelPlan {
 /** El precio de un plan (sin adicionales), como lo muestran la landing y el modal de precios. */
 export function precioDelPlan(plan: PlanId): PrecioDelPlan {
   if (plan === "independiente") {
-    return { monto: PRECIO_INDEPENDIENTE, texto: `${formatearPesos(PRECIO_INDEPENDIENTE)}/mes`, nota: "IVA incluido" }
+    return { monto: PRECIO_INDEPENDIENTE, texto: `${formatearPesos(PRECIO_INDEPENDIENTE)}/mes`, nota: "+ IVA" }
   }
   return {
     monto: PRECIO_EQUIPO,
     texto: `${formatearPesos(PRECIO_EQUIPO)}/mes`,
-    nota: `IVA incluido · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden · +${formatearPesos(PRECIO_PERSONA_ADICIONAL)}/mes por cada persona más`,
+    nota: `+ IVA · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden · +${formatearPesos(PRECIO_PERSONA_ADICIONAL)}/mes por cada persona más`,
   }
 }
 

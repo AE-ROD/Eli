@@ -20,15 +20,15 @@ describe("otroPlan", () => {
 })
 
 describe("precioDelPlan", () => {
-  it("Independiente: $9.990 al mes, IVA incluido", () => {
-    expect(precioDelPlan("independiente")).toEqual({ monto: 9990, texto: "$9.990/mes", nota: "IVA incluido" })
+  it("Independiente: $9.990 al mes, + IVA", () => {
+    expect(precioDelPlan("independiente")).toEqual({ monto: 9990, texto: "$9.990/mes", nota: "+ IVA" })
   })
 
   it("Equipo: $34.990 al mes con 5 personas incluidas y $4.990 por cada una más", () => {
     expect(precioDelPlan("equipo")).toEqual({
       monto: 34990,
       texto: "$34.990/mes",
-      nota: "IVA incluido · 5 personas que atienden · +$4.990/mes por cada persona más",
+      nota: "+ IVA · 5 personas que atienden · +$4.990/mes por cada persona más",
     })
   })
 })

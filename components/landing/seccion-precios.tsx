@@ -204,7 +204,7 @@ function EncabezadoDePrecios() {
               <br className="max-md:hidden" /> Todo lo demás, <span className="resaltado">igual.</span>
             </>
           }
-          subtitulo="Independiente, para atender solo, también en varias sedes. Equipo, para invitar a tu equipo, con una sede. En pesos chilenos, con IVA incluido."
+          subtitulo="Independiente, para atender solo, también en varias sedes. Equipo, para invitar a tu equipo, con una sede. En pesos chilenos, más IVA."
         />
         <ul className="mt-[26px] flex flex-wrap justify-center gap-3 md:gap-3.5">
           {PILDORAS.map(({ texto, icono: Icono, tono }) => (
@@ -385,7 +385,7 @@ function TarjetaIndependiente({ resaltada }: { resaltada: boolean }) {
         nombre="Independiente"
         bajada="Tu agenda, tu página de reservas, el tablero del día y los reportes. Todo Eli, para ti."
         precio={PRECIO_INDEPENDIENTE}
-        nota="IVA incluido"
+        nota="+ IVA"
       />
       <BotonDePrueba />
       <div className="mt-3">
@@ -515,7 +515,7 @@ function TarjetaEquipo({ resaltada }: { resaltada: boolean }) {
         nombre="Equipo"
         bajada="Tú, tu encargado y tus profesionales, cada uno con su rol."
         precio={PRECIO_EQUIPO}
-        nota={`IVA incluido · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden`}
+        nota={`+ IVA · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden`}
       />
       <p className="mt-3">
         <span className="inline-block rounded-full bg-tarjeta px-3.5 py-1.5 text-[13px] font-semibold text-ciruela">
@@ -638,7 +638,7 @@ function Calculadora({ personas, alCambiar }: { personas: number; alCambiar: (pe
           )}
         </ul>
         <div className="mt-0.5 border-t-[1.5px] border-navy pt-3.5">
-          <p className="text-[13px] text-texto-2">Al mes, IVA incluido</p>
+          <p className="text-[13px] text-texto-2">Al mes, más IVA</p>
           <p className="mt-0.5 text-[2.75rem] font-semibold leading-[1.1] tracking-[-0.05em] tabular-nums">
             {formatearPesos(calculo.total)}
           </p>
@@ -732,7 +732,7 @@ function IndependienteEnElTelefono() {
         nombre="Independiente"
         bajada="Tu agenda, tu página de reservas, el tablero del día y los reportes. Todo Eli, para ti."
         precio={PRECIO_INDEPENDIENTE}
-        nota="IVA incluido"
+        nota="+ IVA"
       />
       <BotonDePrueba className="w-full self-stretch" />
       <div className="mt-4 flex flex-col gap-2">
@@ -758,8 +758,8 @@ function EquipoEnElTelefono() {
   const calculo = calcularPrecio(personas)
   const nota =
     calculo.adicionales > 0
-      ? `${formatearPesos(PRECIO_EQUIPO)} + ${calculo.adicionales} × ${formatearPesos(PRECIO_PERSONA_ADICIONAL)} · IVA incluido`
-      : `IVA incluido · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden`
+      ? `${formatearPesos(PRECIO_EQUIPO)} + ${calculo.adicionales} × ${formatearPesos(PRECIO_PERSONA_ADICIONAL)} · + IVA`
+      : `+ IVA · ${PERSONAS_INCLUIDAS_EQUIPO} personas que atienden`
 
   return (
     <article aria-labelledby="equipo-telefono-titulo" className={cn(CUERPO_DE_PLAN_EN_EL_TELEFONO, "bg-ciruela-suave")}>
@@ -800,7 +800,7 @@ function EquipoEnElTelefono() {
         <p className="mt-2 text-[15px] font-semibold text-texto-2">personas atienden</p>
         {/* El precio de arriba cambia con el contador; aquí se anuncia entero. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">
-          {personas} personas atienden. Al mes, IVA incluido: {formatearPesos(calculo.total)}.
+          {personas} personas atienden. Al mes, más IVA: {formatearPesos(calculo.total)}.
         </p>
         <p className="mt-3 text-left text-sm leading-[1.45] text-texto-2">
           Cuentan los profesionales, y tú si atiendes. Los cambios se cobran desde el mes siguiente, sin cobros a medio mes.

@@ -76,7 +76,7 @@ describe("ElegirPlan", () => {
     expect(radios(html).every((radio) => !radio.includes("checked"))).toBe(true)
   })
 
-  it("cada tarjeta muestra su nombre, su descripción, su precio al mes con IVA incluido y la prueba gratis", () => {
+  it("cada tarjeta muestra su nombre, su descripción, su precio al mes más IVA y la prueba gratis", () => {
     const html = sinElegir()
 
     expect(html).toContain("Independiente")
@@ -86,7 +86,7 @@ describe("ElegirPlan", () => {
     expect(html).toContain(formatearPesos(PRECIO_INDEPENDIENTE))
     expect(html).toContain(formatearPesos(PRECIO_EQUIPO))
     expect(html).toContain("al mes")
-    expect(html).toContain("IVA incluido")
+    expect(html).toContain("+ IVA")
     expect(html).toContain(NOTA_DE_LA_PRUEBA)
   })
 

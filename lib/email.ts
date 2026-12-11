@@ -1013,7 +1013,7 @@ function detalleDePlanes(): Array<[string, string]> {
 }
 
 /** Lo honesto mientras no exista el cobro: no hay nada que pagar todavía. */
-const SIN_COBRO_TODAVIA = html`Todavía no se cobra nada y no tienes que hacer nada por ahora. Muy pronto vas a poder activar tu plan desde el panel. Los precios incluyen IVA.`
+const SIN_COBRO_TODAVIA = html`Todavía no se cobra nada y no tienes que hacer nada por ahora. Muy pronto vas a poder activar tu plan desde el panel. Los precios no incluyen IVA (se les suma el 19 %).`
 
 function correoDePrueba(tipo: TipoCorreoDePrueba, datos: DatosCorreoDePrueba): Correo {
   const base = { tipo, para: datos.emailDueno, enlaceDeBaja: datos.enlaceDeBaja }
