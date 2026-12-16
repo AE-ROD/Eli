@@ -163,6 +163,8 @@ async function atender(mensaje: MensajeDeMeta, ahora: Date): Promise<void> {
     registrarError("avisando al negocio de un \"No puedo ir\"", error)
   }
 
+  // Texto libre dentro de la ventana de 24 h: no se cobra, así que aquí no va
+  // `quizasSalio` (H2): si falla, la fila se libera y otro toque del botón lo reintenta.
   await enviarAClientes({
     businessId: cita.businessId,
     zona: cita.business.timezone,
