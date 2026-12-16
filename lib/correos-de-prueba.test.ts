@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { correoQueTocaHoy, type NegocioEnPrueba } from "./correos-de-prueba"
+import { claveDelCorreo, cobroEnLosCorreos, correoQueTocaHoy, correosYaEnviados, type NegocioEnPrueba } from "./correos-de-prueba"
+import { DIAS_DE_GRACIA_INICIAL } from "./acceso"
 
 const SIETE_DIAS = 7 * 24 * 60 * 60 * 1000
 
@@ -223,5 +224,110 @@ describe("correoQueTocaHoy: un código que corre el fin de la prueba", () => {
 
   it("el consejo y la bienvenida siguen el calendario de siempre mientras el plan gratis está lejos", () => {
     expect(correoQueTocaHoy(conCodigo(96), new Set(["bienvenida"]), dias(3))?.tipo).toBe("consejo")
+  })
+})
+
+describe("correoQueTocaHoy: quien ya paga no recibe avisos de fin", () => {
+  it("con yaPaga no salen quedan-3-dias ni termina-hoy, pero sí la bienvenida y el consejo", () => {
+    const pagando: NegocioEnPrueba = { ...negocio, yaPaga: true }
+    expect(correoQueTocaHoy(pagando, new Set(["bienvenida", "consejo"]), alas10(24))).toBeNull()
+    expect(correoQueTocaHoy(pagando, new Set(["bienvenida", "consejo"]), alas10(27))).toBeNull()
+    expect(correoQueTocaHoy(pagando, conBienvenida, alas10(23))?.tipo).toBe("consejo")
+  })
+
+  it("con yaPaga y un código no sale el aviso de plan gratis", () => {
+    const creadoAntes = new Date("2027-01-10T15:00:00Z")
+    const conCodigoPagando: NegocioEnPrueba = {
+      createdAt: creadoAntes,
+      pruebaTerminaEl: new Date(creadoAntes.getTime() + 96 * 24 * 60 * 60 * 1000),
+      timezone: "America/Santiago",
+      conCodigo: true,
+      cobroActivo: true,
+      yaPaga: true,
+    }
+    expect(correoQueTocaHoy(conCodigoPagando, new Set(["bienvenida", "consejo"]), new Date(creadoAntes.getTime() + 89 * 24 * 60 * 60 * 1000))).toBeNull()
+  })
+})
+
+describe("claveDelCorreo y correosYaEnviados: los avisos de fin de un código van una vez por período", () => {
+  const UN_DIA = 24 * 60 * 60 * 1000
+  const creadoCod = new Date("2027-01-10T15:00:00Z")
+  const dia = (n: number) => new Date(creadoCod.getTime() + n * UN_DIA)
+  /** Canjeó un código de 3 meses el día 8, después de que salieron los avisos de los 7 días. */
+  const conCodigo: NegocioEnPrueba = { createdAt: creadoCod, pruebaTerminaEl: dia(98), timezone: "America/Santiago", conCodigo: true, cobroActivo: true }
+  const filasDeLaPrueba = [
+    { tipo: "bienvenida", enviadoAt: dia(0) },
+    { tipo: "consejo", enviadoAt: dia(3) },
+    { tipo: "plan-gratis-7-dias", enviadoAt: dia(91) },
+    { tipo: "quedan-3-dias", enviadoAt: dia(4) },
+    { tipo: "termina-hoy", enviadoAt: dia(7) },
+  ]
+
+  it("la clave lleva el día sólo para quedan-3-dias y termina-hoy de quien canjeó un código", () => {
+    expect(claveDelCorreo("termina-hoy", "2027-04-18", true)).toBe("termina-hoy:2027-04-18")
+    expect(claveDelCorreo("quedan-3-dias", "2027-04-18", true)).toBe("quedan-3-dias:2027-04-18")
+    expect(claveDelCorreo("plan-gratis-7-dias", "2027-04-18", true)).toBe("plan-gratis-7-dias")
+    expect(claveDelCorreo("termina-hoy", "2027-04-18", false)).toBe("termina-hoy")
+  })
+
+  it("aunque los avisos de los 7 días ya salieron, el fin del código se avisa", () => {
+    const enviados = correosYaEnviados(conCodigo, filasDeLaPrueba)
+    expect(correoQueTocaHoy(conCodigo, enviados, dia(95))?.tipo).toBe("quedan-3-dias")
+    expect(correoQueTocaHoy(conCodigo, enviados, dia(98))?.tipo).toBe("termina-hoy")
+  })
+
+  it("una vez enviado con su día, no se repite", () => {
+    const enviados = correosYaEnviados(conCodigo, [...filasDeLaPrueba, { tipo: "quedan-3-dias:2027-04-18", enviadoAt: dia(95) }])
+    expect(correoQueTocaHoy(conCodigo, enviados, dia(96))).toBeNull()
+  })
+
+  it("una fila vieja sin día que salió en los últimos días del código cuenta para este período", () => {
+    const filas = [{ tipo: "bienvenida", enviadoAt: dia(0) }, { tipo: "consejo", enviadoAt: dia(3) }, { tipo: "plan-gratis-7-dias", enviadoAt: dia(91) }, { tipo: "quedan-3-dias", enviadoAt: dia(95) }]
+    expect(correoQueTocaHoy(conCodigo, correosYaEnviados(conCodigo, filas), dia(96))).toBeNull()
+  })
+
+  it("sin código, la regla de siempre: una vez por tipo", () => {
+    const sinCodigo = { ...conCodigo, conCodigo: false }
+    expect(correoQueTocaHoy(sinCodigo, correosYaEnviados(sinCodigo, filasDeLaPrueba), dia(95))).toBeNull()
+  })
+})
+
+describe("cobroEnLosCorreos: lo que los avisos de fin pueden prometer", () => {
+  const UN_DIA = 24 * 60 * 60 * 1000
+  const creadoEl = new Date("2026-10-20T15:00:00Z")
+  const base = { createdAt: creadoEl, pruebaTerminaEl: new Date(creadoEl.getTime() + 7 * UN_DIA) }
+  const ahora = new Date("2026-10-24T13:00:00Z")
+
+  it("cobro apagado: ni cobro ni gracia", () => {
+    expect(cobroEnLosCorreos(base, ahora, null)).toEqual({ yaPaga: false, cobroActivo: false, graciaHasta: null })
+  })
+
+  it("COBRO_ACTIVO_DESDE futuro: el negocio ya existía, así que su prueba termina con gracia inicial por delante", () => {
+    const desde = new Date("2026-11-01T00:00:00Z")
+    expect(cobroEnLosCorreos(base, ahora, desde)).toEqual({
+      yaPaga: false,
+      cobroActivo: true,
+      graciaHasta: new Date(desde.getTime() + DIAS_DE_GRACIA_INICIAL * UN_DIA),
+    })
+  })
+
+  it("un negocio creado con el cobro ya encendido: sin gracia, el fin de la prueba es el sólo lectura", () => {
+    const desde = new Date("2026-10-01T00:00:00Z")
+    expect(cobroEnLosCorreos(base, ahora, desde)).toEqual({ yaPaga: false, cobroActivo: true, graciaHasta: null })
+  })
+
+  it("si la gracia termina antes que la prueba, no cuenta", () => {
+    const desde = new Date("2026-09-01T00:00:00Z")
+    const viejo = { createdAt: new Date("2026-08-01T00:00:00Z"), pruebaTerminaEl: base.pruebaTerminaEl }
+    expect(cobroEnLosCorreos(viejo, ahora, desde).graciaHasta).toBeNull()
+  })
+
+  it("con una suscripción al día, yaPaga; vencida, no", () => {
+    const desde = new Date("2026-10-01T00:00:00Z")
+    const pagando = { ...base, suscripcion: { estado: "activa", periodoHasta: new Date("2026-11-20T00:00:00Z") } }
+    expect(cobroEnLosCorreos(pagando, ahora, desde).yaPaga).toBe(true)
+    expect(cobroEnLosCorreos(pagando, ahora, null).yaPaga).toBe(true)
+    const vencida = { ...base, suscripcion: { estado: "activa", periodoHasta: new Date("2026-10-01T00:00:00Z") } }
+    expect(cobroEnLosCorreos(vencida, ahora, desde).yaPaga).toBe(false)
   })
 })

@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client"
  */
 
 import { ESTADOS_DE_CODIGO, MESES_DE_UN_CODIGO, type EstadoDeCodigo, type MesesDeUnCodigo } from "@/lib/plataforma-textos"
+import { fechaYMinutosEn, rangoDelDiaEn, sumarDias } from "@/lib/zona-horaria"
 
 export { MESES_DE_UN_CODIGO, type MesesDeUnCodigo }
 
@@ -22,7 +23,28 @@ export const INTENTOS_DE_CODIGO = 5
 
 /** Sin 0/O ni 1/I/L: se dicta o se copia a mano sin confundir letras con números. */
 export const ALFABETO_DEL_AZAR = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-export const LARGO_DEL_AZAR = 4
+/**
+ * 8 caracteres de 31: unos 40 bits. Con 4 (unos 20 bits, un millón de
+ * combinaciones) y la etiqueta y los meses adivinables, el tope de canjes por
+ * IP no alcanzaba contra quien prueba desde muchas. Con el más largo de la
+ * etiqueta el código sigue cabiendo en los 60 que exige la base.
+ */
+export const LARGO_DEL_AZAR = 8
+
+/** La zona en que se lee "vale hasta el 23" (la del administrador y la del mensaje). */
+const ZONA_DE_LOS_CODIGOS = "America/Santiago"
+
+/**
+ * Hasta cuándo se puede canjear un código creado `ahora`: hasta el FINAL del
+ * día (hora de Chile) que cae `dias` días después. El mensaje dice "Vale hasta
+ * el 23 de diciembre": tiene que valer todo el 23, no sólo hasta la hora en
+ * que se creó. Es el último milisegundo del día, para que la fecha que se
+ * muestra siga siendo el 23.
+ */
+export function venceElCanje(ahora: Date, dias: number): Date {
+  const dia = sumarDias(fechaYMinutosEn(ahora, ZONA_DE_LOS_CODIGOS).fecha, dias)
+  return new Date(rangoDelDiaEn(dia, ZONA_DE_LOS_CODIGOS).hasta.getTime() - 1)
+}
 
 /** Lo que va en el código si la etiqueta no deja ninguna letra ni número (`"¡¡¡"`). */
 const ETIQUETA_DE_RESPALDO = "CLIENTE"
@@ -41,7 +63,7 @@ export function etiquetaParaElCodigo(etiqueta: string): string {
   return limpia === "" ? ETIQUETA_DE_RESPALDO : limpia
 }
 
-/** `ELI-<ETIQUETA>-<N>M-<4 al azar>`. El azar sale de `crypto.randomInt`, nunca de `Math.random`. */
+/** `ELI-<ETIQUETA>-<N>M-<8 al azar>`. El azar sale de `crypto.randomInt`, nunca de `Math.random`. */
 export function generarCodigo(etiqueta: string, meses: MesesDeUnCodigo): string {
   let azar = ""
   for (let i = 0; i < LARGO_DEL_AZAR; i++) azar += ALFABETO_DEL_AZAR[randomInt(0, ALFABETO_DEL_AZAR.length)]

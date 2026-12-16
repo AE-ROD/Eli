@@ -4,6 +4,8 @@ import {
   cobroActivoDesde,
   DIAS_DE_GRACIA_DE_PAGO,
   DIAS_DE_GRACIA_INICIAL,
+  DIAS_DE_MARGEN_DE_RENOVACION,
+  suscripcionAlDia,
   type EntradaDeAcceso,
 } from "@/lib/acceso"
 
@@ -75,24 +77,54 @@ describe("accesoDelNegocio: prueba y código", () => {
 
   it("sin nada más, pasado el fin no hay acceso y dice cuándo terminó", () => {
     const acceso = accesoDelNegocio(base())
-    expect(acceso).toEqual({ tiene: false, motivo: "sin-acceso", hasta: mas(COBRO, 10), diasRestantes: 0 })
+    expect(acceso).toEqual({ tiene: false, motivo: "sin-acceso", hasta: mas(COBRO, 10), diasRestantes: 0, vencio: "prueba" })
+  })
+
+  it("sin acceso dice qué venció al último: la prueba, el código, el plan pagado o la gracia del pago fallido", () => {
+    const tarde = mas(COBRO, 200)
+    expect(accesoDelNegocio(base({ ahora: tarde })).vencio).toBe("prueba")
+    expect(accesoDelNegocio(base({ ahora: tarde, codigoCanjeado: true })).vencio).toBe("codigo")
+    expect(accesoDelNegocio(base({ ahora: tarde, suscripcion: { estado: "cancelada", periodoHasta: mas(COBRO, 90) } })).vencio).toBe("suscripcion")
+    expect(accesoDelNegocio(base({ ahora: tarde, suscripcion: { estado: "pago-fallido", periodoHasta: mas(COBRO, 90) } })).vencio).toBe("gracia-de-pago")
+    expect(accesoDelNegocio(base({ ahora: mas(COBRO, 5) })).vencio).toBeUndefined()
   })
 })
 
 describe("accesoDelNegocio: suscripción", () => {
   const activa = (periodoHasta: Date | null) => ({ estado: "activa", periodoHasta })
 
-  it("activa con período vigente: acceso por 'suscripcion'", () => {
+  it("activa con período vigente: acceso por 'suscripcion', hasta el período más el margen de la renovación", () => {
     const acceso = accesoDelNegocio(base({ suscripcion: activa(mas(COBRO, 40)) }))
     expect(acceso).toMatchObject({ tiene: true, motivo: "suscripcion" })
-    expect(acceso.hasta?.getTime()).toBe(mas(COBRO, 40).getTime())
-    expect(acceso.diasRestantes).toBe(20)
+    expect(acceso.hasta?.getTime()).toBe(mas(COBRO, 40 + DIAS_DE_MARGEN_DE_RENOVACION).getTime())
+    expect(acceso.diasRestantes).toBe(20 + DIAS_DE_MARGEN_DE_RENOVACION)
   })
 
-  it("activa en el instante exacto en que termina el período: sin acceso", () => {
+  it("activa con periodoHasta recién vencido (el cobro de la renovación aún no avisa): sigue con acceso", () => {
     const fin = mas(COBRO, 40)
-    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: new Date(fin.getTime() - 1) })).tiene).toBe(true)
-    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: fin })).tiene).toBe(false)
+    // Mercado Pago intenta el cobro en `periodoHasta` y avisa después: un segundo (o un día) más tarde, la que paga sigue entrando.
+    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: new Date(fin.getTime() + 1000) })).tiene).toBe(true)
+    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: mas(fin, 1) }))).toMatchObject({ tiene: true, motivo: "suscripcion" })
+  })
+
+  it("activa: en el instante en que acaba el margen sin aviso del cobro, sin acceso", () => {
+    const fin = mas(COBRO, 40)
+    const limite = mas(fin, DIAS_DE_MARGEN_DE_RENOVACION)
+    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: new Date(limite.getTime() - 1) })).tiene).toBe(true)
+    expect(accesoDelNegocio(base({ suscripcion: activa(fin), ahora: limite })).tiene).toBe(false)
+  })
+
+  it("suscripcionAlDia: activa o pago fallido dentro de su plazo; una activa vencida sin cobro ya no (puede volver a pagar)", () => {
+    const fin = mas(COBRO, 40)
+    expect(suscripcionAlDia(activa(fin), mas(COBRO, 20))).toBe(true)
+    expect(suscripcionAlDia(activa(fin), mas(fin, 1))).toBe(true)
+    expect(suscripcionAlDia(activa(fin), mas(fin, DIAS_DE_MARGEN_DE_RENOVACION))).toBe(false)
+    expect(suscripcionAlDia(activa(null), mas(COBRO, 20))).toBe(false)
+    expect(suscripcionAlDia({ estado: "pago-fallido", periodoHasta: fin }, mas(fin, 6))).toBe(true)
+    expect(suscripcionAlDia({ estado: "pago-fallido", periodoHasta: fin }, mas(fin, 7))).toBe(false)
+    // Una cancelada ya no cobra: no está "al día" aunque su período siga.
+    expect(suscripcionAlDia({ estado: "cancelada", periodoHasta: fin }, mas(COBRO, 20))).toBe(false)
+    expect(suscripcionAlDia(null, mas(COBRO, 20))).toBe(false)
   })
 
   it("activa sin fecha de período: no da acceso (falla cerrado)", () => {

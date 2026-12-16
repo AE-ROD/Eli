@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { crearBaseFalsa } from "@/pruebas/base-falsa"
 import { pedido } from "@/pruebas/datos"
 import { MENSAJE_FALTA_LA_SEDE_QUE_SE_QUEDA, MENSAJE_SEDE_QUE_SE_QUEDA_NO_VALE } from "@/lib/cambio-de-plan"
+import { MENSAJE_SUBIR_CON_PLAN_PAGADO } from "@/lib/cambio-de-plan-servidor"
 import {
   AHORA,
   FUTURO,
@@ -179,6 +180,39 @@ describe("PATCH /api/configuracion/plan: Independiente a Equipo", () => {
     expect(await res.json()).toEqual({ plan: "equipo" })
     expect(base.buscar("business", { id: NEGOCIO })[0]).toMatchObject({ plan: "equipo", address: "Av. Siempre Viva 123", comuna: "Providencia" })
     expect(base.buscar("workSchedule", { id: "g1" })).toHaveLength(1)
+  })
+
+  it.each([["activa"], ["pago-fallido"]])(
+    "con una suscripción %s del plan Independiente no sube gratis a Equipo: 409 y no se escribe nada",
+    async (estado) => {
+      base.reiniciar({
+        ...datosDeSedes(),
+        business: negocio("independiente"),
+        suscripcion: [{ id: "s1", businessId: NEGOCIO, estado, proveedor: "mercadopago", proveedorSuscripcionId: "pre-1", plan: "independiente", personas: 1, periodoHasta: FUTURO }],
+      })
+      const antes = base.volcado()
+
+      const res = await cambiar(sesionesDeSedes.dueña, { plan: "equipo" })
+
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(MENSAJE_SUBIR_CON_PLAN_PAGADO)
+      expect(base.volcado()).toEqual(antes)
+    }
+  )
+
+  it("con la suscripción cancelada (ya no cobra) o pagando Equipo, el cambio sigue como siempre", async () => {
+    for (const suscripcion of [
+      { estado: "cancelada", plan: "independiente" },
+      { estado: "activa", plan: "equipo" },
+    ]) {
+      base.reiniciar({
+        ...datosDeSedes(),
+        business: negocio("independiente"),
+        suscripcion: [{ id: "s1", businessId: NEGOCIO, proveedor: "mercadopago", personas: 1, periodoHasta: FUTURO, ...suscripcion }],
+      })
+      expect((await cambiar(sesionesDeSedes.dueña, { plan: "equipo" })).status).toBe(200)
+      expect(planDe()).toBe("equipo")
+    }
   })
 
   it("un negocio con sedes TODAS inactivas también pasa directo (no hay cuál elegir)", async () => {

@@ -14,6 +14,7 @@ import {
   respuestaNoEncontrada,
 } from "@/lib/plataforma"
 import { dondeDeEstado, esEstadoDeAcceso, estadoDelNegocio } from "@/lib/plataforma-estados"
+import { cobroActivoDesde } from "@/lib/acceso"
 
 /**
  * GET /api/plataforma/suscriptores?q=&pagina=&estado= — los negocios de Eli,
@@ -42,6 +43,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const ahora = new Date()
+    // Las mismas reglas que el acceso (`lib/acceso.ts`): con el cobro encendido, la gracia inicial no es "sin acceso".
+    const cobroDesde = cobroActivoDesde()
     const filtros: Prisma.BusinessWhereInput[] = []
     if (q) {
       filtros.push({
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
         ],
       })
     }
-    if (estadoPedido) filtros.push(dondeDeEstado(estadoPedido as Parameters<typeof dondeDeEstado>[0], ahora))
+    if (estadoPedido) filtros.push(dondeDeEstado(estadoPedido as Parameters<typeof dondeDeEstado>[0], ahora, cobroDesde))
     const where: Prisma.BusinessWhereInput = filtros.length > 0 ? { AND: filtros } : {}
 
     const [negocios, total, resumenTotal, resumenPrueba, resumenCodigo, resumenPagando, resumenSinAcceso] =
@@ -75,10 +78,10 @@ export async function GET(request: NextRequest) {
         }),
         prisma.business.count({ where }),
         prisma.business.count(),
-        prisma.business.count({ where: dondeDeEstado("prueba", ahora) }),
-        prisma.business.count({ where: dondeDeEstado("codigo", ahora) }),
-        prisma.business.count({ where: dondeDeEstado("activa", ahora) }),
-        prisma.business.count({ where: dondeDeEstado("sin-acceso", ahora) }),
+        prisma.business.count({ where: dondeDeEstado("prueba", ahora, cobroDesde) }),
+        prisma.business.count({ where: dondeDeEstado("codigo", ahora, cobroDesde) }),
+        prisma.business.count({ where: dondeDeEstado("activa", ahora, cobroDesde) }),
+        prisma.business.count({ where: dondeDeEstado("sin-acceso", ahora, cobroDesde) }),
       ])
 
     const items = negocios.map((negocio) => ({
@@ -86,7 +89,7 @@ export async function GET(request: NextRequest) {
       rubro: nombreDeRubro(negocio.type),
       plan: negocio.plan,
       altaEl: negocio.createdAt,
-      estado: estadoDelNegocio(negocio, ahora),
+      estado: estadoDelNegocio(negocio, ahora, cobroDesde),
       // La dueña cuenta como una persona más; los archivados ya no están en el equipo.
       personas: negocio._count.members + 1,
       duena: { nombre: negocio.user.name, correo: negocio.user.email },

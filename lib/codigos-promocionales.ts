@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import { suscripcionAlDia } from "@/lib/acceso"
 import { sumarMeses } from "@/lib/paquetes"
 
 /**
@@ -11,7 +12,10 @@ import { sumarMeses } from "@/lib/paquetes"
  * - Sólo la dueña lo canjea (`puedeCanjearCodigo`).
  * - Se canjea durante 7 días desde que se creó (`venceCanjeEn`).
  * - Un negocio canjea UN código en su vida: no se acumulan.
- * - Un negocio con suscripción pagada no lo necesita: se rechaza.
+ * - Un negocio con suscripción pagada y al día (`suscripcionAlDia`: activa, o
+ *   en pago fallido dentro de su plazo) no lo necesita: se rechaza. Una
+ *   "activa" vencida sin que llegara el cobro ya no cuenta: si no, ese negocio
+ *   quedaba en sólo lectura sin poder canjear ni pagar.
  * - Pasar a Equipo con sedes activas exige elegir cuál queda: eso es del
  *   cambio de plan (`lib/cambio-de-plan.ts`), no se repite acá.
  * - Todo rechazo que tenga que ver con el CÓDIGO (no existe, venció, ya se usó,
@@ -55,9 +59,6 @@ const rechazo = (status: 400 | 409, error: string): ResultadoDelCanje => ({ ok: 
 
 type Db = Prisma.TransactionClient
 
-/** Las suscripciones que cuentan como "ya paga": una cancelada ya no cobra. */
-const ESTADOS_DE_PLAN_PAGADO = ["activa", "pago-fallido"]
-
 /**
  * Canjea `codigo` (ya normalizado) para `businessId`, DENTRO de una transacción
  * donde ya se tomó `tomarCandadoDePlanYSedes`. El negocio sale de la sesión,
@@ -66,7 +67,7 @@ const ESTADOS_DE_PLAN_PAGADO = ["activa", "pago-fallido"]
 export async function canjearCodigo(tx: Db, businessId: string, codigo: string, ahora: Date): Promise<ResultadoDelCanje> {
   const negocio = await tx.business.findUnique({
     where: { id: businessId },
-    select: { pruebaTerminaEl: true, suscripcion: { select: { estado: true } } },
+    select: { pruebaTerminaEl: true, suscripcion: { select: { estado: true, periodoHasta: true } } },
   })
   if (!negocio) return rechazo(400, MENSAJE_CODIGO_NO_VALE)
 
@@ -80,7 +81,7 @@ export async function canjearCodigo(tx: Db, businessId: string, codigo: string, 
     return { ok: true, plan: "equipo", meses: existente.meses, hasta: negocio.pruebaTerminaEl }
   }
 
-  if (negocio.suscripcion && ESTADOS_DE_PLAN_PAGADO.includes(negocio.suscripcion.estado)) {
+  if (suscripcionAlDia(negocio.suscripcion, ahora)) {
     return rechazo(409, MENSAJE_YA_TIENE_PLAN_PAGADO)
   }
   if ((await tx.codigoPromocional.count({ where: { canjeadoPorId: businessId } })) > 0) {

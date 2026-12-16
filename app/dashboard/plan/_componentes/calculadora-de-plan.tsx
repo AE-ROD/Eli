@@ -15,8 +15,10 @@ import { FRASES } from "../_vista"
 interface PropsDeCalculadora {
   planInicial: PlanId
   personasIniciales: number
-  /** El texto del botón: «Pagar con tarjeta», o «Actualizar mi tarjeta». */
+  /** El texto del botón: «Pagar con tarjeta», o «Pagar con otra tarjeta». */
   textoDelBoton?: string
+  /** Una línea junto al botón sobre cuándo se cobra (por ejemplo, que el primer cobro es hoy). */
+  aviso?: string
 }
 
 const MAXIMO_DE_PERSONAS = 200
@@ -27,7 +29,7 @@ const MAXIMO_DE_PERSONAS = 200
  * de pago a `POST /api/suscripcion/iniciar` y lleva a la persona hasta allá. La
  * tarjeta se escribe en la página de la pasarela, nunca en Eli.
  */
-export function CalculadoraDePlan({ planInicial, personasIniciales, textoDelBoton = FRASES.activar.pagar }: PropsDeCalculadora) {
+export function CalculadoraDePlan({ planInicial, personasIniciales, textoDelBoton = FRASES.activar.pagar, aviso }: PropsDeCalculadora) {
   const idDeLaLeyenda = useId()
   const [plan, setPlan] = useState<PlanId>(planInicial)
   const [personasTexto, setPersonasTexto] = useState(String(Math.max(1, personasIniciales)))
@@ -131,6 +133,7 @@ export function CalculadoraDePlan({ planInicial, personasIniciales, textoDelBoto
       )}
 
       <div className="mt-5 flex flex-col gap-3">
+        {aviso && <p className="text-sm font-medium">{aviso}</p>}
         <Boton
           tamano="lg"
           icono={<CreditCard />}

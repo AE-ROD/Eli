@@ -26,11 +26,10 @@ import {
   esEstadoDeCodigo,
   estadoDeCodigo,
   generarCodigo,
+  venceElCanje,
   CAMPOS_DEL_CODIGO,
   codigoParaLaPantalla,
 } from "@/lib/plataforma-codigos"
-
-const UN_DIA_MS = 24 * 60 * 60 * 1000
 
 // GET /api/plataforma/codigos?q=&pagina=&estado= — la lista de códigos
 export async function GET(request: NextRequest) {
@@ -114,7 +113,8 @@ export async function POST(request: NextRequest) {
     const { etiqueta, meses } = crearSchema.parse(await leerJsonConTope(request))
     const meses_ = meses as (typeof MESES_DE_UN_CODIGO)[number]
     const ahora = new Date()
-    const venceCanjeEn = new Date(ahora.getTime() + DIAS_PARA_CANJEAR_UN_CODIGO * UN_DIA_MS)
+    // Hasta el final del día que dice el mensaje ("Vale hasta el 23"), en hora de Chile.
+    const venceCanjeEn = venceElCanje(ahora, DIAS_PARA_CANJEAR_UN_CODIGO)
 
     // El código choca con otro sólo por mala suerte del azar (el UNIQUE de la
     // base es quien lo decide): se prueba con otro azar, unas pocas veces.

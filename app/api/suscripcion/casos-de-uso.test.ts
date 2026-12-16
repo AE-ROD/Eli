@@ -193,6 +193,54 @@ describe("(i) la dueña inicia una suscripción: el monto lo pone el servidor", 
     expect(llamadas).toHaveLength(0)
   })
 
+  it("una 'activa' cuyo período venció hace más que el margen de la renovación (el cobro nunca avisó) deja volver a pagar", async () => {
+    base.reiniciar({
+      business: negocios(),
+      user: usuarios,
+      suscripcion: [{ id: "s1", businessId: NEGOCIO, estado: "activa", proveedor: "mercadopago", proveedorSuscripcionId: "pre-1", plan: "independiente", personas: 1, periodoHasta: new Date("2026-01-16T15:00:00.000Z") }],
+    })
+    const respuesta = await iniciar(sesiones.dueña, { plan: "independiente", personas: 1 })
+    expect(respuesta.status).toBe(200)
+    expect(llamadas.map((l) => `${l.metodo} ${l.ruta}`)).toEqual(["POST /preapproval"])
+  })
+
+  it("el plan que se paga tiene que poder ser el que se usa: Independiente con equipo o invitaciones, 409 y no se abre el pago", async () => {
+    base.reiniciar({
+      business: negocios({ plan: "equipo", teamSize: 7 }),
+      user: usuarios,
+      businessMember: [{ id: "m1", businessId: NEGOCIO, userId: "u-otro", role: "worker", archivadoEn: null }],
+    })
+    const conEquipo = await iniciar(sesiones.dueña, { plan: "independiente", personas: 1 })
+    expect(conEquipo.status).toBe(409)
+    expect((await conEquipo.json()).error).toMatch(/un integrante/)
+
+    base.reiniciar({
+      business: negocios({ plan: "equipo", teamSize: 7 }),
+      user: usuarios,
+      workerInvitation: [{ id: "i1", businessId: NEGOCIO, email: "x@y.cl", name: "X", role: "worker", tokenHash: "h", acceptedAt: null, expiresAt: new Date("2030-01-01") }],
+    })
+    const conInvitacion = await iniciar(sesiones.dueña, { plan: "independiente", personas: 1 })
+    expect(conInvitacion.status).toBe(409)
+    expect((await conInvitacion.json()).error).toMatch(/invitación pendiente/)
+    expect(llamadas).toHaveLength(0)
+  })
+
+  it("Equipo con sedes activas: 409 (primero pasar a Equipo eligiendo la sede) y no se abre el pago", async () => {
+    base.reiniciar({
+      business: negocios(),
+      user: usuarios,
+      sede: [{ id: "sede-1", businessId: NEGOCIO, nombre: "Centro", activo: true }],
+    })
+    const respuesta = await iniciar(sesiones.dueña, { plan: "equipo", personas: 5 })
+    expect(respuesta.status).toBe(409)
+    expect((await respuesta.json()).error).toMatch(/primero pasa a Equipo desde Configuración › Plan/)
+    expect(llamadas).toHaveLength(0)
+
+    // Con la sede ya inactiva, sí.
+    base.reiniciar({ business: negocios(), user: usuarios, sede: [{ id: "sede-1", businessId: NEGOCIO, nombre: "Centro", activo: false }] })
+    expect((await iniciar(sesiones.dueña, { plan: "equipo", personas: 5 })).status).toBe(200)
+  })
+
   it("si Mercado Pago no responde, 502 y no se escribe nada", async () => {
     caido = true
     const respuesta = await iniciar(sesiones.dueña, { plan: "equipo", personas: 5 })
@@ -235,11 +283,14 @@ describe("(ii) webhook con firma válida y suscripción autorizada", () => {
     expect(llamadas.map((l) => `${l.metodo} ${l.ruta}`)).toEqual(["GET /preapproval/pre-1"])
   })
 
-  it("un monto que no corresponde a ningún plan no activa nada", async () => {
+  it("un monto que no corresponde a ningún plan no activa nada, pero queda en el registro de errores para revisarlo", async () => {
     suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1", { auto_recurring: { transaction_amount: 100 } })
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {})
     expect((await aviso("subscription_preapproval", "pre-1")).status).toBe(200)
     expect(filas()).toHaveLength(0)
     expect(negocioDe().plan).toBe("independiente")
+    expect(consola).toHaveBeenCalledWith(expect.stringContaining("monto no cuadra"), expect.anything())
+    consola.mockRestore()
   })
 })
 
@@ -300,6 +351,37 @@ describe("(v) un cobro rechazado", () => {
 
     await aviso("subscription_preapproval", "pre-1") // mismo próximo cobro: nada nuevo se pagó
     expect(filas()[0].estado).toBe("pago-fallido")
+  })
+
+  it("un aviso de la suscripción con next_payment_date avanzado NO saca de pago-fallido sin un cobro aprobado", async () => {
+    suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1")
+    await aviso("subscription_preapproval", "pre-1")
+    const pagadoHasta = filas()[0].periodoHasta
+    // Mercado Pago rechaza la renovación y ya corrió el próximo cobro al mes siguiente.
+    suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1", { next_payment_date: "2027-02-16T12:00:00.000-03:00" })
+    cobrosDeMp["cobro-1"] = { id: "cobro-1", preapproval_id: "pre-1", status: "recycling", payment: { status: "rejected" } }
+    await aviso("subscription_authorized_payment", "cobro-1")
+
+    // Llega un "updated" de la suscripción (sigue autorizada), sin ningún cobro aprobado.
+    await aviso("subscription_preapproval", "pre-1")
+
+    expect(filas()[0].estado).toBe("pago-fallido")
+    expect(filas()[0].periodoHasta).toEqual(pagadoHasta)
+    expect(correos.enviarPlanActivo).toHaveBeenCalledTimes(1) // sólo el de la activación
+  })
+
+  it("en orden inverso (el aviso de la suscripción antes que el rechazo) tampoco regala un mes", async () => {
+    suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1")
+    await aviso("subscription_preapproval", "pre-1")
+    const pagadoHasta = filas()[0].periodoHasta
+
+    suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1", { next_payment_date: "2027-02-16T12:00:00.000-03:00" })
+    await aviso("subscription_preapproval", "pre-1")
+    expect(filas()[0]).toMatchObject({ estado: "activa", periodoHasta: pagadoHasta })
+
+    cobrosDeMp["cobro-1"] = { id: "cobro-1", preapproval_id: "pre-1", status: "recycling", payment: { status: "rejected" } }
+    await aviso("subscription_authorized_payment", "cobro-1")
+    expect(filas()[0]).toMatchObject({ estado: "pago-fallido", periodoHasta: pagadoHasta })
   })
 
   it("cuando el cobro se aprueba vuelve a activa y avanza el período", async () => {
@@ -504,9 +586,61 @@ describe("(ix) un id de suscripción ya usado por otro negocio no se reasigna", 
       ],
     })
     suscripcionesDeMp["pre-2"] = suscripcionDeMp("pre-2")
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {})
     await aviso("subscription_preapproval", "pre-2")
     expect(llamadas.map((l) => `${l.metodo} ${l.ruta}`)).toEqual(["GET /preapproval/pre-2", "PUT /preapproval/pre-2"])
     expect(filas()[0]).toMatchObject({ proveedorSuscripcionId: "pre-1" })
+    // El cobro doble queda en el registro de errores (para devolverlo), no sólo en un aviso de consola.
+    expect(consola).toHaveBeenCalledWith(expect.stringContaining("cobro doble"), expect.anything())
+    consola.mockRestore()
+  })
+
+  it("pagar con otra tarjeta estando en pago fallido cancela la suscripción vieja en Mercado Pago: su reintento no se cobra encima", async () => {
+    base.reiniciar({
+      business: negocios({ plan: "equipo", teamSize: 7 }),
+      user: usuarios,
+      suscripcion: [
+        { id: "s1", businessId: NEGOCIO, estado: "pago-fallido", proveedor: "mercadopago", proveedorSuscripcionId: "pre-1", plan: "equipo", personas: 7, periodoHasta: new Date("2026-12-16T15:00:00.000Z") },
+      ],
+    })
+    suscripcionesDeMp["pre-1"] = suscripcionDeMp("pre-1") // Mercado Pago la sigue reintentando
+    // «Pagar con otra tarjeta»: se abre una nueva (la vieja sigue viva hasta que la nueva se confirme).
+    expect((await iniciar(sesiones.dueña, { plan: "equipo", personas: 7 })).status).toBe(200)
+
+    suscripcionesDeMp["pre-nueva"] = suscripcionDeMp("pre-nueva")
+    const respuesta = await aviso("subscription_preapproval", "pre-nueva")
+    expect(respuesta.status).toBe(200)
+    expect(llamadas.map((l) => `${l.metodo} ${l.ruta}`)).toContain("PUT /preapproval/pre-1")
+    expect(suscripcionesDeMp["pre-1"].status).toBe("cancelled")
+    expect(filas()[0]).toMatchObject({ estado: "activa", proveedorSuscripcionId: "pre-nueva" })
+
+    // Después da de baja: se cancela la nueva, y la vieja ya no puede volver a activar la fila.
+    expect((await cancelar(sesiones.dueña)).status).toBe(200)
+    cobrosDeMp["cobro-viejo"] = { id: "cobro-viejo", preapproval_id: "pre-1", status: "processed", payment: { status: "approved" } }
+    await aviso("subscription_authorized_payment", "cobro-viejo")
+    expect(filas()[0]).toMatchObject({ estado: "cancelada", proveedorSuscripcionId: "pre-nueva" })
+  })
+
+  it("si Mercado Pago no responde al cancelar la vieja, no se guarda la nueva y el aviso se reintenta (503)", async () => {
+    base.reiniciar({
+      business: negocios({ plan: "equipo", teamSize: 7 }),
+      user: usuarios,
+      suscripcion: [
+        { id: "s1", businessId: NEGOCIO, estado: "pago-fallido", proveedor: "mercadopago", proveedorSuscripcionId: "pre-1", plan: "equipo", personas: 7, periodoHasta: new Date("2026-12-16T15:00:00.000Z") },
+      ],
+    })
+    suscripcionesDeMp["pre-nueva"] = suscripcionDeMp("pre-nueva")
+    const original = fetchSimulado.getMockImplementation()!
+    fetchSimulado.mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") throw new TypeError("fetch failed")
+      return original(url, init)
+    })
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {})
+    const respuesta = await aviso("subscription_preapproval", "pre-nueva")
+    consola.mockRestore()
+    fetchSimulado.mockImplementation(original)
+    expect(respuesta.status).toBe(503)
+    expect(filas()[0]).toMatchObject({ estado: "pago-fallido", proveedorSuscripcionId: "pre-1" })
   })
 })
 

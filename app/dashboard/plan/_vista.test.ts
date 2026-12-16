@@ -29,14 +29,42 @@ describe("vistaDelPlan", () => {
     expect(vistaDelPlan(datos({ acceso: acceso("codigo"), codigo: { meses: 12 } }))).toBe("con-codigo")
   })
 
+  it("con el cobro apagado y un código canjeado: con código mientras dura; después, sin cobro", () => {
+    const apagado = { cobroEncendido: false, acceso: acceso("cobro-apagado") }
+    expect(vistaDelPlan(datos({ ...apagado, codigo: { meses: 12, vigente: true } }))).toBe("con-codigo")
+    expect(vistaDelPlan(datos({ ...apagado, codigo: { meses: 12, vigente: false } }))).toBe("sin-cobro")
+    expect(vistaDelPlan(datos({ ...apagado, codigo: { meses: 12 } }))).toBe("sin-cobro")
+  })
+
+  const suscripcion = { estado: "activa", plan: "equipo" as const, personas: 3, periodoHasta: "2027-02-10T00:00:00.000Z", vigente: true, diasDeGracia: null }
+
   it("pagando: pagado; con la baja dada: baja dada", () => {
-    const suscripcion = { estado: "activa", plan: "equipo" as const, personas: 3, periodoHasta: "2027-02-10T00:00:00.000Z" }
     expect(vistaDelPlan(datos({ acceso: acceso("suscripcion"), suscripcion }))).toBe("pagado")
     expect(vistaDelPlan(datos({ acceso: acceso("suscripcion"), suscripcion: { ...suscripcion, estado: "cancelada" } }))).toBe("baja-dada")
   })
 
   it("con el pago fallido dentro de la gracia: pago fallido", () => {
-    expect(vistaDelPlan(datos({ acceso: acceso("gracia-de-pago") }))).toBe("pago-fallido")
+    expect(vistaDelPlan(datos({ acceso: acceso("gracia-de-pago"), suscripcion: { ...suscripcion, estado: "pago-fallido", diasDeGracia: 4 } }))).toBe("pago-fallido")
+  })
+
+  it("manda la suscripción, no el motivo que dura más: quien paga en la gracia inicial o con un código ve su plan (y «Dar de baja»)", () => {
+    // Negocio antiguo que paga durante la gracia inicial: el motivo que dura más es la gracia.
+    expect(vistaDelPlan(datos({ acceso: acceso("gracia-inicial"), suscripcion }))).toBe("pagado")
+    // Con un código de 12 meses y además pagando.
+    expect(vistaDelPlan(datos({ acceso: acceso("codigo"), codigo: { meses: 12 }, suscripcion }))).toBe("pagado")
+    // Pago fallido durante la gracia inicial: se le dice que no se pudo cobrar.
+    expect(vistaDelPlan(datos({ acceso: acceso("gracia-inicial"), suscripcion: { ...suscripcion, estado: "pago-fallido", diasDeGracia: 5 } }))).toBe("pago-fallido")
+  })
+
+  it("con el cobro apagado, quien pagó igual ve su plan y puede darse de baja", () => {
+    expect(vistaDelPlan(datos({ cobroEncendido: false, acceso: acceso("cobro-apagado"), suscripcion }))).toBe("pagado")
+    expect(vistaDelPlan(datos({ cobroEncendido: false, acceso: acceso("cobro-apagado"), suscripcion: { ...suscripcion, estado: "cancelada" } }))).toBe("baja-dada")
+  })
+
+  it("una suscripción que ya no cuenta (vencida) no tapa la prueba ni el modo sólo lectura", () => {
+    const vencida = { ...suscripcion, estado: "cancelada", vigente: false }
+    expect(vistaDelPlan(datos({ suscripcion: vencida }))).toBe("en-prueba")
+    expect(vistaDelPlan(datos({ acceso: acceso("sin-acceso", false), suscripcion: vencida }))).toBe("sin-acceso")
   })
 
   it("sin acceso: sin acceso", () => {
@@ -75,6 +103,24 @@ describe("frases", () => {
     )
     expect(FRASES.baja.listo).toBe("Listo, diste de baja tu plan. Puedes volver a activarlo cuando quieras.")
     expect(FRASES.pagoNoDisponible).toBe("El pago todavía no está disponible. Escríbenos y te ayudamos.")
-    expect(FRASES.pagoFallido.detalle(3)).toContain("Tienes 3 días para actualizarla")
+    expect(FRASES.pagoFallido.detalle(3)).toContain("Tienes 3 días para resolverlo")
+  })
+
+  it("el botón del pago fallido dice lo que hace (otra suscripción, con otra tarjeta) y avisa que la anterior se cancela", () => {
+    expect(FRASES.pagoFallido.boton).toBe("Pagar con otra tarjeta")
+    expect(FRASES.pagoFallido.otraTarjeta).toMatch(/se cobra hoy y la suscripción anterior se cancela/)
+  })
+
+  it("quien todavía tiene días (prueba, código o ya pagados) sabe que el primer cobro es hoy", () => {
+    expect(FRASES.activar.seCobraHoy("16 de diciembre de 2027")).toBe(
+      "Si pagas ahora, el primer cobro es hoy y después cada mes: los días que te quedan (hasta el 16 de diciembre de 2027) no se descuentan."
+    )
+    expect(FRASES.conCodigo.aviso).not.toMatch(/se acerque/)
+  })
+
+  it("sin acceso dice qué terminó", () => {
+    expect(FRASES.sinAcceso.titulo()).toBe("Tu prueba terminó")
+    expect(FRASES.sinAcceso.titulo("plan")).toBe("Tu plan terminó")
+    expect(FRASES.sinAcceso.titulo("codigo")).toBe("Tu plan gratis terminó")
   })
 })

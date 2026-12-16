@@ -38,14 +38,38 @@ export const cambioDePlanSchema = z.object(
 )
 export type CambioDePlan = z.infer<typeof cambioDePlanSchema>
 
+export const MENSAJE_SUBIR_CON_PLAN_PAGADO =
+  "Ya pagas el plan Independiente. Para pasar al plan Equipo, escríbenos desde Ayuda y lo cambiamos junto con tu pago."
+
+/**
+ * ¿El pedido sube a Equipo con una suscripción que cobra Independiente? Cuenta
+ * la `activa` y la de `pago-fallido` (Mercado Pago la sigue reintentando, y si
+ * cobra vuelve a activa con el mismo monto). Una cancelada ya no cobra.
+ */
+export function subeSinPagar(suscripcion: { estado: string; plan: string } | null, planPedido: PlanId): boolean {
+  return (
+    planPedido === "equipo" &&
+    !!suscripcion &&
+    (suscripcion.estado === "activa" || suscripcion.estado === "pago-fallido") &&
+    suscripcion.plan !== "equipo"
+  )
+}
+
 /** Cambia el plan del negocio del actor y devuelve el que quedó. Lanza `RechazoDeSedes` si no se puede. */
 export async function cambiarDePlan(tx: Db, actor: Actor, pedido: CambioDePlan, ahora: Date = new Date()): Promise<{ plan: PlanId }> {
   const { businessId } = actor
 
-  const negocio = await tx.business.findUnique({ where: { id: businessId }, select: { plan: true } })
+  const negocio = await tx.business.findUnique({
+    where: { id: businessId },
+    select: { plan: true, suscripcion: { select: { estado: true, plan: true } } },
+  })
   if (!negocio) throw new RechazoDeSedes(404, { error: "Negocio no encontrado" })
   const planActual = planConocido(negocio.plan)
   if (!planActual) throw new RechazoDeSedes(409, { error: MENSAJE_NO_SE_PUEDE_LEER_EL_PLAN })
+
+  // Con una suscripción que sigue cobrando el plan Independiente, pasar a Equipo acá era gratis: Mercado
+  // Pago seguía cobrando el monto de Independiente y el negocio usaba Equipo. Subir de plan pasa por el pago.
+  if (subeSinPagar(negocio.suscripcion, pedido.plan)) throw new RechazoDeSedes(409, { error: MENSAJE_SUBIR_CON_PLAN_PAGADO })
 
   const sedes = await tx.sede.findMany({
     where: whereDeSedes(actor),

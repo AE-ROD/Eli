@@ -266,6 +266,16 @@ describe("(vi) un negocio con suscripción activa no necesita el código", () =>
     expect(codigoDe(COD12).canjeadoPorId).toBeNull()
   })
 
+  it("una 'activa' vencida hace más que el margen de la renovación (el cobro nunca llegó) ya no frena el canje", async () => {
+    base.reiniciar({
+      business: negocios(),
+      suscripcion: [{ id: "s1", businessId: NEGOCIO, estado: "activa", proveedor: "mercadopago", plan: "equipo", personas: 3, periodoHasta: new Date(AHORA.getTime() - 10 * DIA) }],
+      codigoPromocional: [codigo(COD12, 12)],
+    })
+
+    expect((await canjear(sesiones.dueña, { codigo: COD12 })).status).toBe(200)
+  })
+
   it("con la suscripción ya cancelada sí puede (ya no se cobra)", async () => {
     base.reiniciar({
       business: negocios(),

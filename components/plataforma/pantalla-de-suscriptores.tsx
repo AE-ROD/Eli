@@ -17,6 +17,7 @@ import { Paginacion } from "./pie-de-lista"
 const TONO_DEL_ESTADO: Record<string, "gris" | "azul" | "lila" | "lima" | "naranja"> = {
   prueba: "azul",
   codigo: "lila",
+  "gracia-inicial": "azul",
   activa: "lima",
   "pago-fallido": "naranja",
   cancelada: "gris",

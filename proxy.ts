@@ -4,6 +4,8 @@ import type { NextRequest } from "next/server"
 import { obtenerIp, verificarLimite } from "@/lib/rate-limit"
 import { construirCsp, generarNonce } from "@/lib/csp"
 import { respuestaDeCuerpoDemasiadoGrande, TOPE_DE_CUALQUIER_PEDIDO } from "@/lib/cuerpo-del-pedido"
+import { cobroActivoDesde } from "@/lib/acceso"
+import { REVALIDAR_CADA_MS } from "@/lib/renovacion-de-sesion"
 
 /**
  * Prefijos de `/api` que NO llevan el límite genérico del panel: cada uno ya
@@ -60,16 +62,63 @@ const PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO = [
   "/api/sala/publica",
 ]
 
+/**
+ * Escrituras sueltas que siguen abiertas en sólo lectura, por ruta EXACTA y
+ * método (no por prefijo: el resto de `/api/equipo` y `/api/configuracion`
+ * sigue bloqueado). Son las que QUITAN acceso o reabren el camino al plan:
+ * - anular una invitación pendiente y sacar a alguien del equipo: si no, la
+ *   dueña no podía cortarle el acceso de lectura a una ex trabajadora (o a una
+ *   invitación equivocada) sin pagar;
+ * - cambiar de plan: un Independiente con sedes tiene que pasar a Equipo
+ *   eligiendo la sede para poder canjear un código o pagar el plan Equipo.
+ *   Sólo la dueña (lo valida el endpoint); subir de plan con un pago que cobra
+ *   Independiente lo rechaza `lib/cambio-de-plan-servidor.ts`.
+ */
+const ESCRITURAS_QUE_SIGUEN_ABIERTAS_SIN_ACCESO: { metodo: string; ruta: RegExp }[] = [
+  { metodo: "DELETE", ruta: /^\/api\/equipo\/pendientes\/[^/]+$/ },
+  { metodo: "POST", ruta: /^\/api\/equipo\/miembros\/[^/]+\/salida$/ },
+  { metodo: "PATCH", ruta: /^\/api\/configuracion\/plan$/ },
+]
+
 const METODOS_DE_ESCRITURA = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
 /** El mensaje y el código que la pantalla reconoce (`codigo: "sin-acceso"`). */
-export const MENSAJE_SIN_ACCESO = "Tu prueba terminó. Activa tu plan para seguir agendando; tus datos están a salvo."
+export const MENSAJE_SIN_ACCESO = "Tu negocio está en modo sólo lectura. Activa tu plan para seguir agendando; tus datos están a salvo."
 
 function esEscrituraBloqueadaSinAcceso(pathname: string, method: string): boolean {
+  const metodo = method.toUpperCase()
   return (
-    METODOS_DE_ESCRITURA.has(method.toUpperCase()) &&
-    !PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO.some((prefijo) => cubre(pathname, prefijo))
+    METODOS_DE_ESCRITURA.has(metodo) &&
+    !PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO.some((prefijo) => cubre(pathname, prefijo)) &&
+    !ESCRITURAS_QUE_SIGUEN_ABIERTAS_SIN_ACCESO.some((abierta) => abierta.metodo === metodo && abierta.ruta.test(pathname))
   )
+}
+
+/**
+ * Pasado esto sin revalidar, la marca del token ya no se cree: el navegador
+ * relee la sesión cada ~5 minutos con el panel abierto, así que un token más
+ * viejo es uno que alguien dejó de renovar (bloqueando `/api/auth/session` o
+ * usando la cookie fuera del navegador) para conservar un acceso que perdió.
+ */
+const MARCA_VIEJA_MS = 2 * REVALIDAR_CADA_MS
+
+/**
+ * ¿Bloquear esta escritura por sólo lectura? Con el cobro apagado, nunca: el
+ * apagado de emergencia vale al instante, aunque el token traiga la marca de
+ * antes. Con el token al día, lo que dice su marca. Con el token viejo, se
+ * calcula en el acto contra la base; si la base falla, vale la marca.
+ */
+async function sinAccesoAhora(token: { businessId?: string | null; sinAcceso?: boolean; revalidadoEn?: number }): Promise<boolean> {
+  if (!cobroActivoDesde()) return false
+  const marca = token.sinAcceso === true
+  const vieja = !token.revalidadoEn || Date.now() - token.revalidadoEn > MARCA_VIEJA_MS
+  if (!vieja || !token.businessId) return marca
+  try {
+    const { negocioSinAcceso } = await import("@/lib/acceso-servidor")
+    return await negocioSinAcceso(token.businessId)
+  } catch {
+    return marca
+  }
 }
 
 function esRutaDePanel(pathname: string): boolean {
@@ -239,8 +288,9 @@ async function decidir(req: NextRequest, continuar: () => NextResponse): Promise
     }
     // Modo sólo lectura: lo calcula `lib/auth.ts` al revalidar el token (cada 5
     // minutos y al canjear un código o pagar, con `update()`). Sin la marca, o
-    // con el cobro apagado, nada cambia.
-    if (token?.sinAcceso === true && esEscrituraBloqueadaSinAcceso(pathname, req.method)) {
+    // con el cobro apagado, nada cambia. Un token que dejó de renovarse se
+    // vuelve a calcular acá (`sinAccesoAhora`).
+    if (token?.id && esEscrituraBloqueadaSinAcceso(pathname, req.method) && (await sinAccesoAhora(token))) {
       return NextResponse.json({ error: MENSAJE_SIN_ACCESO, codigo: "sin-acceso" }, { status: 402 })
     }
     return continuar()

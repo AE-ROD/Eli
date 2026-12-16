@@ -14,10 +14,15 @@ Es tu zona privada, en `eliagenda.com/plataforma`. Ahí ves quiénes usan Eli y
 creas códigos para regalar meses. Sólo entra una persona: la del correo que
 pongas en la variable `ADMIN_PLATAFORMA_EMAIL`.
 
-**Para activarla:** (1) crea tu cuenta en Eli con `arodriguez@sistemaone.com`
-como cualquier persona (queda con un negocio de prueba), (2) abre el correo
-"Confirma tu correo" y confírmalo, (3) carga `ADMIN_PLATAFORMA_EMAIL` en el
-servidor y reinícialo. Mientras la variable esté vacía, nadie entra.
+**Para activarla:** (0) si ya existe una cuenta con `arodriguez@sistemaone.com`,
+cámbiale la contraseña con "¿Olvidaste tu contraseña?" desde tu casilla: la
+migración de la confirmación de correo dio por confirmadas todas las cuentas
+que ya existían, aunque las hubiera creado otra persona; (1) si no existía,
+crea tu cuenta en Eli con ese correo como cualquier persona (queda con un
+negocio de prueba), (2) abre el correo "Confirma tu correo" y confírmalo, (3)
+carga `ADMIN_PLATAFORMA_EMAIL` en el servidor y reinícialo. Mientras la
+variable esté vacía, nadie entra. Los pasos completos están en
+`docs/publicacion.md`, 10.4.
 
 Las pruebas están en `app/api/plataforma/casos-de-uso.test.ts` (la puerta y las
 pantallas), `lib/plataforma-estados.test.ts` (el estado de cada negocio),
@@ -125,7 +130,7 @@ Las pruebas están en `app/api/cuenta/codigo/casos-de-uso.test.ts` (el canje),
 | 2 | Escribe el código con minúsculas, espacios o barras (`eli/barberialopez_12m-7k3q`) | Funciona igual: Eli lo ordena. Los meses los toma de lo que tú creaste, nunca de lo que diga el texto del código | "lo escrito a mano vale", "los meses salen de la columna" |
 | 3 | Aprieta dos veces "Canjear" o se le cortó el internet y reintenta | Ve lo mismo y **no se gasta otro código** | "un reintento tras el éxito responde lo mismo…", "el mismo negocio con dos pedidos a la vez…" |
 | 4 | Otro negocio intenta usar un código que ya se usó | "Este código no es válido o ya se usó". Nada cambia | "(ii) el segundo canje, de otro negocio, se rechaza" |
-| 5 | Código vencido (pasaron los 7 días), dado de baja o que no existe | **Exactamente el mismo mensaje** que el caso 4, para que nadie averigüe cuáles códigos existen | "(iii) vencido, anulado, inexistente o ya usado: el MISMO mensaje" |
+| 5 | Código vencido (pasó el final del día que dice el mensaje, 7 días después de crearlo, hora de Chile), dado de baja o que no existe | **Exactamente el mismo mensaje** que el caso 4, para que nadie averigüe cuáles códigos existen | "(iii) vencido, anulado, inexistente o ya usado: el MISMO mensaje" |
 | 6 | Dos personas canjean el mismo código en el mismo instante | Una gana y la otra recibe "Este código no es válido o ya se usó". Nunca los dos | "(iv) dos canjes del mismo código a la vez: sólo uno gana" |
 | 7 | Un negocio que ya usó un código intenta con otro | "Tu negocio ya usó un código promocional". Los códigos no se acumulan | "(v) un negocio, un código" |
 | 8 | Un negocio que ya paga con tarjeta intenta un código | "Tu negocio ya tiene un plan pagado". Si ya había dado de baja su plan, sí puede | "(vi) un negocio con suscripción activa no necesita el código" |
@@ -133,11 +138,13 @@ Las pruebas están en `app/api/cuenta/codigo/casos-de-uso.test.ts` (el canje),
 | 10 | La encargada o una profesional prueba canjear (o alguien sin sesión) | "No autorizado". No se toca nada: canjear es sólo de la dueña | "(viii) sólo la dueña canjea" |
 | 11 | Alguien prueba muchos códigos seguidos | Después de 5 intentos por hora por negocio (o 20 por IP) dice "Demasiados intentos" y no se mira ningún código | "límite de intentos" |
 | 12 | El cobro está apagado (variable vacía o con basura) | Todo igual que siempre, aunque la prueba hubiera terminado hace años: ninguna escritura se bloquea y ni se consulta el acceso | "(ix) con el cobro apagado nadie queda sin acceso, nunca", "con el cobro apagado no consulta el acceso…" |
-| 13 | Cobro encendido, la prueba terminó y no activó nada | Franja arriba: "Tu prueba terminó. Activa tu plan para seguir agendando; tus datos están a salvo". Puede mirar todo; al intentar agendar o cobrar recibe ese mismo aviso (código 402). Entrar a «Activar mi plan», canjear un código o escribir a soporte sí funcionan | "(x) prueba vencida sin plan: escribir da 402, leer da 200", "sin acceso igual puede canjear un código, pagar y escribir a soporte" |
-| 14 | Cobro encendido, la tarjeta falló | Franja "No pudimos cobrar tu tarjeta. Tienes N días para actualizarla", con acceso normal durante 7 días desde el último día pagado. Al día 7 exacto queda en sólo lectura | "pago fallido: dentro de los 7 días de gracia tiene acceso", "pasados los 7 días no" |
+| 13 | Cobro encendido, la prueba terminó y no activó nada | Franja arriba: "Tu prueba terminó. Activa tu plan para seguir agendando; tus datos están a salvo" (si lo que venció fue un código, "Tu plan gratis terminó"; si fue un plan pagado, "Tu plan terminó"; si fue la gracia de un pago fallido, "No pudimos cobrar tu tarjeta"). Puede mirar todo; al intentar agendar o cobrar recibe "Tu negocio está en modo sólo lectura. Activa tu plan para seguir agendando; tus datos están a salvo" (código 402). Entrar a «Activar mi plan», canjear un código o escribir a soporte sí funcionan | "(x) prueba vencida sin plan: escribir da 402, leer da 200", "sin acceso igual puede canjear un código, pagar y escribir a soporte" |
+| 14 | Cobro encendido, la tarjeta falló | Franja "No pudimos cobrar tu tarjeta. Tienes N días para resolverlo" y botón "Resolver mi pago", con acceso normal durante 7 días desde el último día pagado. Al día 7 exacto queda en sólo lectura. Sólo un cobro aprobado la saca de ese estado (un aviso de Mercado Pago sin cobro no) | "pago fallido: dentro de los 7 días de gracia tiene acceso", "pasados los 7 días no", "un aviso de la suscripción con next_payment_date avanzado NO saca de pago-fallido sin un cobro aprobado" (`app/api/suscripcion/casos-de-uso.test.ts`) |
+| 14 b | Paga con otra tarjeta (por ejemplo, tras un pago fallido) | Se cobra ese día y la suscripción anterior se cancela en Mercado Pago, para que no se cobre dos veces. Si Mercado Pago no responde, Eli reintenta el aviso y no da por buena la nueva hasta cancelar la vieja | "pagar con otra tarjeta estando en pago fallido cancela la suscripción vieja…", "si Mercado Pago no responde al cancelar la vieja…" (`app/api/suscripcion/casos-de-uso.test.ts`) |
+| 14 c | El día de la renovación mensual | Sigue con acceso 3 días más mientras llega el aviso del cobro (`DIAS_DE_MARGEN_DE_RENOVACION`); si el cobro se rechaza, pasa a pago fallido. Una suscripción "activa" cuyo plazo ya pasó deja volver a pagar o canjear un código | "activa con periodoHasta recién vencido…: sigue con acceso" (`lib/acceso.test.ts`), "una 'activa' cuyo período venció hace más que el margen… deja volver a pagar" (`app/api/suscripcion/casos-de-uso.test.ts`) |
 | 15 | Un negocio que ya existía cuando se encendió el cobro | Tiene 30 días de gracia desde `COBRO_ACTIVO_DESDE` aunque su prueba hubiera terminado (**el 30 es provisorio: falta que lo confirmes**) | "negocio que ya existía al encender el cobro" |
 | 16 | La dueña estaba en sólo lectura y canjea un código | Vuelve a poder agendar en el acto: el panel renueva la sesión al canjear (y si no alcanza, a los 5 minutos como máximo) | "(xi) un código canjeado después del fin de la prueba reabre el acceso" |
-| 17 | Una dueña con un plan gratis por código se acerca al fin | Un correo "Tu plan gratis termina en 7 días" (una sola vez, sólo con el cobro encendido), luego los de "quedan 3 días" y "termina hoy" con "Activa tu plan para seguir". Nunca "termina hoy" a los 7 días de creado si el código corrió el fin | `lib/correos-de-prueba.test.ts`, `lib/email.test.ts` |
+| 17 | Una dueña con un plan gratis por código se acerca al fin | Un correo "Tu plan gratis termina en N días" (una sola vez, sólo con el cobro encendido), luego los de "quedan 3 días" y "termina hoy" con "Activa tu plan para seguir", aunque ya los hubiera recibido al final de sus 7 días de prueba (van una vez por período). Nunca "termina hoy" a los 7 días de creado si el código corrió el fin. Si su negocio todavía tiene gracia inicial después de ese día, el correo dice hasta cuándo sigue todo en vez de anunciar el sólo lectura. Quien ya paga un plan no recibe estos avisos | `lib/correos-de-prueba.test.ts`, `lib/enviar-correo-de-prueba.test.ts`, `lib/email.test.ts` |
 | 18 | Lo ve en el celular | Las pantallas se apilan, los botones miden lo que un dedo necesita y mientras carga se ven bloques grises (no una pantalla en blanco), con "reducir movimiento" el brillo queda quieto | Sin prueba automática: se revisa en el navegador antes de publicar |
 
 **Un cabo suelto a propósito:** con el cobro encendido, la página pública de

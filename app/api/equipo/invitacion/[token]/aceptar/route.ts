@@ -10,6 +10,7 @@ import { hashDeToken } from "@/lib/tokens"
 import { contrasenaNuevaSchema, normalizarEmail } from "@/lib/validaciones"
 import { registrarError } from "@/lib/registro-de-errores"
 import { idDeContextoDeMiembro } from "@/lib/contextos"
+import { negocioSinAcceso } from "@/lib/acceso-servidor"
 import { CuerpoDemasiadoGrande, leerJsonConTope, respuestaDeCuerpoDemasiadoGrande } from "@/lib/cuerpo-del-pedido"
 
 // `contrasena`, igual que el registro y el restablecimiento de contraseña.
@@ -76,6 +77,17 @@ export async function POST(
 
   if (!invitacion || invitacion.acceptedAt || invitacion.expiresAt < new Date()) {
     return INVITACION_INVALIDA()
+  }
+
+  // Un negocio en modo sólo lectura (cobro encendido y sin acceso) no suma
+  // gente: ahí la dueña no puede anular una invitación equivocada a tiempo, y
+  // aceptarla daba acceso de lectura a los datos de sus clientas. La invitación
+  // queda pendiente: sirve cuando el negocio reactive su plan (o la anulan).
+  if (await negocioSinAcceso(invitacion.businessId)) {
+    return NextResponse.json(
+      { error: "Por ahora este negocio no puede sumar personas a su equipo. Avísale a quien te invitó.", codigo: "sin-acceso" },
+      { status: 402 }
+    )
   }
 
   try {

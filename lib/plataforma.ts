@@ -22,7 +22,7 @@ import { normalizarEmail } from "@/lib/validaciones"
  * cualquier contexto o sin negocio activo.
  */
 
-/** Hasta cuándo se puede canjear un código nuevo: 7 días desde que se crea. */
+/** Hasta cuándo se puede canjear un código nuevo: hasta el final del día (hora de Chile) 7 días después de crearlo (`venceElCanje`). */
 export const DIAS_PARA_CANJEAR_UN_CODIGO = 7
 
 /** Cuántas filas trae cada página de una lista de la zona. Tope duro: el cliente no lo cambia. */

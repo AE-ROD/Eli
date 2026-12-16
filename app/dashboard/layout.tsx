@@ -1,6 +1,6 @@
 import { sesionDelServidor } from "@/lib/sesion-del-servidor"
 import { prisma } from "@/lib/prisma"
-import { cobroActivoDesde } from "@/lib/acceso"
+import { cobroActivoDesde, suscripcionVigente } from "@/lib/acceso"
 import { leerAcceso } from "@/lib/acceso-servidor"
 import { franjaDeAcceso } from "@/lib/franja-de-acceso"
 import { FranjaDeAcceso } from "@/components/panel/franja-de-acceso"
@@ -98,7 +98,13 @@ export default async function LayoutDelPanel({
   const cobroActivo = cobroActivoDesde() !== null
   const acceso = cobroActivo && businessId ? await leerAcceso(businessId) : null
   const franja = franjaDeAcceso(acceso)
-  if (acceso && (acceso.motivo === "suscripcion" || acceso.motivo === "gracia-de-pago")) diasTrialRestantes = undefined
+  if (acceso) {
+    // A quien paga (o dio de baja con días pagados) no se le habla de "prueba", aunque la gracia inicial o un
+    // código duren más. En la gracia inicial cuentan los días de la gracia: no dice "Prueba finalizada"
+    // a un negocio que todavía tiene acceso.
+    if (suscripcionVigente(acceso.suscripcion, new Date())) diasTrialRestantes = undefined
+    else if (acceso.tiene && acceso.motivo === "gracia-inicial") diasTrialRestantes = acceso.diasRestantes ?? diasTrialRestantes
+  }
 
   // La sesión que ya leyó el servidor llega al `useSession()` del panel en
   // cuanto la página se hidrata (sin esperar a `/api/auth/session`). Va por

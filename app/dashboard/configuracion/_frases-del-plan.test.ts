@@ -36,6 +36,11 @@ describe("las frases del plan, sin rubro", () => {
     expect(f.cobro).toBe("Todavía no se cobra: el cobro llega pronto. Mientras tanto, cambiar de plan no cuesta nada.")
   })
 
+  it("con el cobro encendido no promete que cambiar de plan no cuesta nada", () => {
+    expect(f.cobroEncendido).not.toMatch(/no cuesta nada|todavía no se cobra/i)
+    expect(f.cobroEncendido).toContain("Activar mi plan")
+  })
+
   it("el botón y el resumen de cada destino", () => {
     expect(f.cambiar.boton("Equipo")).toBe("Cambiar a Equipo")
     expect(f.cambiar.resumen("equipo")).toContain("tienes una sola sede")

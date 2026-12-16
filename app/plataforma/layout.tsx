@@ -4,9 +4,18 @@ import { NavegacionDePlataforma } from "@/components/plataforma/navegacion-de-pl
 import { esAdminDePlataforma } from "@/lib/plataforma"
 import { sesionDelServidor } from "@/lib/sesion-del-servidor"
 
-export const metadata: Metadata = {
-  title: "Administración de Eli",
-  robots: { index: false, follow: false },
+/**
+ * El título sólo para el administrador. A cualquier otro se le responde el 404
+ * de siempre, y un título propio ("Administración de Eli") delataría que la
+ * zona existe: sin metadatos propios, su 404 es igual al de una ruta
+ * cualquiera (Next ya le pone `noindex` a todo 404).
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  if (!(await esAdminDePlataforma(await sesionDelServidor()))) return {}
+  return {
+    title: "Administración de Eli",
+    robots: { index: false, follow: false },
+  }
 }
 
 /**

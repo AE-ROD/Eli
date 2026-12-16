@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
+import { negocioSinAcceso } from "@/lib/acceso-servidor"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { actorDeSesion, puedeGestionarEquipo, puedeSacarDelEquipo } from "@/lib/permisos"
@@ -13,6 +14,13 @@ import { archivarMiembro, miembroParaSacar, motivoParaNoSacar, resumenDeSalida }
  *        abiertas y si le queda plata por liquidar.
  * POST — la saca (la archiva). 409 si todavía tiene horas por delante o una
  *        atención abierta, con el motivo en palabras de la dueña.
+ *
+ * En modo sólo lectura (cobro encendido y negocio sin acceso, `lib/acceso.ts`)
+ * las horas por delante y las atenciones abiertas NO bloquean: en ese modo no
+ * se pueden mover, cancelar ni cobrar, y sacar a alguien es justo lo que le
+ * quita el acceso a los datos de las clientas (que sí puede leer). Sus horas
+ * quedan en la agenda para resolverlas al reactivar el plan. `proxy.ts` deja
+ * pasar este POST aunque el negocio esté sin acceso.
  *
  * Gestionan el equipo dueña y encargado; a quién puede sacar cada uno lo dice
  * `puedeSacarDelEquipo`. Un integrante de otro negocio, o que ya no está, es
@@ -37,7 +45,12 @@ export async function GET(_request: NextRequest, { params }: Contexto) {
     if (!puedeSacarDelEquipo(actor, miembro)) return noPuede()
 
     const resumen = await resumenDeSalida(prisma, actor.businessId, miembro.id, new Date())
-    return NextResponse.json({ ...resumen, motivoParaNoSacar: motivoParaNoSacar(resumen, miembro.user.name) })
+    const soloLectura = await negocioSinAcceso(actor.businessId)
+    return NextResponse.json({
+      ...resumen,
+      motivoParaNoSacar: soloLectura ? null : motivoParaNoSacar(resumen, miembro.user.name),
+      soloLectura,
+    })
   } catch (error) {
     registrarError("revisando si se puede sacar a alguien del equipo", error)
     return NextResponse.json({ error: "Error interno" }, { status: 500 })
@@ -52,6 +65,7 @@ export async function POST(_request: NextRequest, { params }: Contexto) {
   const { id } = await params
 
   try {
+    const soloLectura = await negocioSinAcceso(actor.businessId)
     const resultado = await prisma.$transaction(async (tx) => {
       // El candado de la fila: dos "sacar" a la vez, o un cambio de rol en
       // medio, esperan a que éste termine y leen lo que dejó.
@@ -62,7 +76,7 @@ export async function POST(_request: NextRequest, { params }: Contexto) {
 
       const ahora = new Date()
       const resumen = await resumenDeSalida(tx, actor.businessId, miembro.id, ahora)
-      const motivo = motivoParaNoSacar(resumen, miembro.user.name)
+      const motivo = soloLectura ? null : motivoParaNoSacar(resumen, miembro.user.name)
       if (motivo) throw new NoSePuedeSacar(motivo)
 
       await archivarMiembro(tx, actor.businessId, miembro.id, ahora)

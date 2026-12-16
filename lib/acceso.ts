@@ -9,7 +9,11 @@
  * - **Prueba o código:** está dentro de `pruebaTerminaEl`. Un código canjeado
  *   corre ese mismo campo, así que ambos son "estar dentro de la prueba"; el
  *   motivo es `codigo` si el negocio canjeó alguno.
- * - **Suscripción activa** con `periodoHasta` vigente.
+ * - **Suscripción activa** con `periodoHasta` vigente, más
+ *   `DIAS_DE_MARGEN_DE_RENOVACION`: `periodoHasta` es el día en que Mercado
+ *   Pago INTENTA el cobro siguiente, y el aviso del cobro llega después
+ *   (minutos u horas, o días si reintenta). Sin margen, quien paga quedaba en
+ *   sólo lectura cada mes mientras tanto.
  * - **Pago fallido:** 7 días de gracia después de `periodoHasta`.
  * - **Cancelada:** hasta `periodoHasta` (lo pagado se respeta).
  * - **Gracia inicial:** los negocios que ya existían al encender el cobro
@@ -27,7 +31,42 @@ export const DIAS_DE_GRACIA_INICIAL = 30
 /** Cuántos días más se mantiene el acceso tras un cobro fallido, desde el fin del período pagado. */
 export const DIAS_DE_GRACIA_DE_PAGO = 7
 
+/**
+ * Cuántos días sigue valiendo una suscripción `activa` después de su
+ * `periodoHasta`, mientras llega el aviso del cobro de la renovación. Si el
+ * cobro se rechaza, el aviso la pasa a `pago-fallido` (con sus 7 días desde el
+ * mismo `periodoHasta`); si se aprueba, corre `periodoHasta`.
+ */
+export const DIAS_DE_MARGEN_DE_RENOVACION = 3
+
 const UN_DIA_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Hasta cuándo da acceso la suscripción por sí sola (sin la prueba ni la
+ * gracia inicial), o `null` si no da ninguno: activa = `periodoHasta` + el
+ * margen de la renovación; pago fallido = `periodoHasta` + 7 días; cancelada =
+ * `periodoHasta`. Sin `periodoHasta` o con otro estado, nada (falla cerrado).
+ */
+export function finDeLaSuscripcion(suscripcion: SuscripcionParaAcceso | null): Date | null {
+  const periodoHasta = suscripcion?.periodoHasta ?? null
+  if (!suscripcion || !periodoHasta) return null
+  if (suscripcion.estado === "activa") return new Date(periodoHasta.getTime() + DIAS_DE_MARGEN_DE_RENOVACION * UN_DIA_MS)
+  if (suscripcion.estado === "pago-fallido") return new Date(periodoHasta.getTime() + DIAS_DE_GRACIA_DE_PAGO * UN_DIA_MS)
+  if (suscripcion.estado === "cancelada") return periodoHasta
+  return null
+}
+
+/**
+ * ¿La suscripción sigue cobrando y al día? `activa` o `pago-fallido` dentro de
+ * su plazo (`finDeLaSuscripcion`). Una `activa` cuyo plazo ya pasó sin que
+ * llegara el cobro NO cuenta: así la dueña puede volver a pagar (o canjear) en
+ * vez de quedar encerrada con un 409.
+ */
+export function suscripcionAlDia(suscripcion: SuscripcionParaAcceso | null, ahora: Date): boolean {
+  if (!suscripcion || (suscripcion.estado !== "activa" && suscripcion.estado !== "pago-fallido")) return false
+  const fin = finDeLaSuscripcion(suscripcion)
+  return !!fin && fin.getTime() > ahora.getTime()
+}
 
 export type MotivoDeAcceso =
   | "prueba"
@@ -68,6 +107,12 @@ export interface AccesoDelNegocio {
   hasta: Date | null
   /** Días que faltan para `hasta`, redondeados hacia arriba; 0 sin acceso; `null` si no hay fecha. */
   diasRestantes: number | null
+  /**
+   * Sin acceso: lo último que venció (la prueba, el código, el plan pagado o
+   * la gracia del pago fallido), para que la pantalla no le diga "tu prueba
+   * terminó" a quien pagó meses. Con acceso, no viene.
+   */
+  vencio?: Exclude<MotivoDeAcceso, "sin-acceso" | "cobro-apagado">
 }
 
 /**
@@ -98,13 +143,9 @@ function candidatos(entrada: EntradaDeAcceso & { cobroDesde: Date }): Candidato[
   // El orden desempata: si dos duran lo mismo, gana la primera (lo pagado, después la prueba, al final la gracia).
   const lista: Candidato[] = []
 
-  const periodoHasta = suscripcion?.periodoHasta ?? null
-  if (suscripcion && periodoHasta) {
-    if (suscripcion.estado === "activa" || suscripcion.estado === "cancelada") {
-      lista.push({ motivo: "suscripcion", hasta: periodoHasta })
-    } else if (suscripcion.estado === "pago-fallido") {
-      lista.push({ motivo: "gracia-de-pago", hasta: new Date(periodoHasta.getTime() + DIAS_DE_GRACIA_DE_PAGO * UN_DIA_MS) })
-    }
+  const finDeLaPagada = finDeLaSuscripcion(suscripcion)
+  if (suscripcion && finDeLaPagada) {
+    lista.push({ motivo: suscripcion.estado === "pago-fallido" ? "gracia-de-pago" : "suscripcion", hasta: finDeLaPagada })
   }
 
   lista.push({ motivo: codigoCanjeado ? "codigo" : "prueba", hasta: pruebaTerminaEl })
@@ -113,6 +154,17 @@ function candidatos(entrada: EntradaDeAcceso & { cobroDesde: Date }): Candidato[
     lista.push({ motivo: "gracia-inicial", hasta: new Date(cobroDesde.getTime() + DIAS_DE_GRACIA_INICIAL * UN_DIA_MS) })
   }
   return lista
+}
+
+/**
+ * ¿Hay una suscripción que todavía cuenta? Al día (`suscripcionAlDia`) o
+ * cancelada con lo pagado aún vigente. Es lo que decide si a la dueña se le
+ * habla de su plan pagado (y no de "prueba", "código" o "gracia").
+ */
+export function suscripcionVigente(suscripcion: SuscripcionParaAcceso | null, ahora: Date): boolean {
+  if (!suscripcion) return false
+  if (suscripcion.estado === "cancelada") return !!suscripcion.periodoHasta && suscripcion.periodoHasta.getTime() > ahora.getTime()
+  return suscripcionAlDia(suscripcion, ahora)
 }
 
 /** Si el negocio tiene acceso ahora, por qué y hasta cuándo. */
@@ -130,5 +182,5 @@ export function accesoDelNegocio(entrada: EntradaDeAcceso): AccesoDelNegocio {
   }
 
   const ultimo = todos.reduce((a, b) => (b.hasta.getTime() > a.hasta.getTime() ? b : a))
-  return { tiene: false, motivo: "sin-acceso", hasta: ultimo.hasta, diasRestantes: 0 }
+  return { tiene: false, motivo: "sin-acceso", hasta: ultimo.hasta, diasRestantes: 0, vencio: ultimo.motivo }
 }

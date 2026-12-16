@@ -26,6 +26,8 @@ interface PropsDeModalCambiarDePlan {
    */
   alCambiar: (plan: PlanId) => Promise<void>
   alCerrar: () => void
+  /** El cobro está encendido: no se dice "todavía no se cobra" ni "no cuesta nada". */
+  cobroActivo?: boolean
 }
 
 /**
@@ -33,10 +35,11 @@ interface PropsDeModalCambiarDePlan {
  * confirmar: a Equipo, que se podrá invitar y que hay una sola sede (con
  * sedes activas, cuál queda como la dirección del negocio y cuántas se
  * desactivan); a Independiente, que se atiende sólo y que se pueden tener
- * sedes. También el precio y que todavía no se cobra. Si el servidor lo
+ * sedes. También el precio y, con el cobro apagado, que todavía no se cobra
+ * (encendido, que el pago se elige en «Activar mi plan»). Si el servidor lo
  * rechaza (409), el modal sigue abierto con su motivo.
  */
-export function ModalCambiarDePlan({ cambio, alCambiar, alCerrar }: PropsDeModalCambiarDePlan) {
+export function ModalCambiarDePlan({ cambio, alCambiar, alCerrar, cobroActivo = false }: PropsDeModalCambiarDePlan) {
   const palabras = vocabularioDe(useRubroDelPanel()).palabras
   const { plan: frases, sedes: frasesDeSedes } = frasesDeConfiguracion(palabras)
   const nombreDeGrupo = useId()
@@ -153,7 +156,7 @@ export function ModalCambiarDePlan({ cambio, alCambiar, alCerrar }: PropsDeModal
         )}
 
         <p className="font-medium text-pretty">{frases.modal.precio(destino, nombreDelDestino)}</p>
-        <Aviso tono="info">{frases.cobro}</Aviso>
+        <Aviso tono="info">{cobroActivo ? frases.cobroEncendido : frases.cobro}</Aviso>
       </div>
     </ModalConfirmar>
   )

@@ -11,6 +11,9 @@ vi.mock("next-auth", () => ({
 
 vi.mock("@/lib/auth", () => ({ authOptions: {} }))
 
+const mockNegocioSinAcceso = vi.fn(async (_businessId: string) => false)
+vi.mock("@/lib/acceso-servidor", () => ({ negocioSinAcceso: (businessId: string) => mockNegocioSinAcceso(businessId) }))
+
 vi.mock("@/lib/rate-limit", () => ({
   obtenerIp: () => "127.0.0.1",
   verificarLimite: async () => ({ permitido: true }),
@@ -68,6 +71,21 @@ describe("POST /api/equipo/invitacion/[token]/aceptar", () => {
     prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock))
     prismaMock.workerInvitation.updateMany.mockResolvedValue({ count: 1 })
     prismaMock.businessMember.create.mockResolvedValue({ id: "miembro-nuevo" })
+  })
+
+  it("un negocio en modo sólo lectura no suma gente: 402 y la invitación queda pendiente, sin cuenta ni membresía", async () => {
+    const { POST } = await import("./route")
+    prismaMock.workerInvitation.findUnique.mockResolvedValueOnce(invitacionBase)
+    mockNegocioSinAcceso.mockResolvedValueOnce(true)
+
+    const res = await POST(pedidoFalso({ contrasena: "Segura12345" }), { params: params() })
+
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ codigo: "sin-acceso" })
+    expect(mockNegocioSinAcceso).toHaveBeenCalledWith("negocio-atacante")
+    expect(prismaMock.workerInvitation.updateMany).not.toHaveBeenCalled()
+    expect(prismaMock.user.create).not.toHaveBeenCalled()
+    expect(prismaMock.businessMember.create).not.toHaveBeenCalled()
   })
 
   it("responde 410 si la invitación no existe, venció o ya fue aceptada", async () => {

@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation"
 import { Boton } from "@/components/comunes/boton"
 import { Aviso } from "@/components/panel/aviso"
-import type { FranjaDeAcceso as Franja } from "@/lib/franja-de-acceso"
+import { tituloSinAcceso, type FranjaDeAcceso as Franja } from "@/lib/franja-de-acceso"
 
 /**
  * La franja de arriba del panel cuando el cobro está encendido y algo del plan
@@ -24,11 +24,11 @@ export function FranjaDeAcceso({ franja, esDueña }: { franja: Franja; esDueña:
   const sinAcceso = franja.tipo === "sin-acceso"
   const texto = sinAcceso
     ? esDueña
-      ? "Tu prueba terminó. Activa tu plan para seguir agendando; tus datos están a salvo."
-      : "La prueba de tu negocio terminó y por ahora sólo se puede mirar. Avísale a la dueña para que active el plan; los datos están a salvo."
+      ? `${tituloSinAcceso(franja.vencio)}. Activa tu plan para seguir agendando; tus datos están a salvo.`
+      : "El plan de tu negocio no está activo y por ahora sólo se puede mirar. Avísale a la dueña para que lo active; los datos están a salvo."
     : esDueña
-      ? `No pudimos cobrar tu tarjeta. Tienes ${franja.dias} día${franja.dias === 1 ? "" : "s"} para actualizarla.`
-      : `No pudimos cobrar la tarjeta del negocio. Avísale a la dueña: quedan ${franja.dias} día${franja.dias === 1 ? "" : "s"} para actualizarla.`
+      ? `No pudimos cobrar tu tarjeta. Tienes ${franja.dias} día${franja.dias === 1 ? "" : "s"} para resolverlo.`
+      : `No pudimos cobrar la tarjeta del negocio. Avísale a la dueña: quedan ${franja.dias} día${franja.dias === 1 ? "" : "s"} para resolverlo.`
 
   return (
     <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] max-escritorio:pb-3 sm:px-6 escritorio:pt-6">
@@ -38,7 +38,7 @@ export function FranjaDeAcceso({ franja, esDueña }: { franja: Franja; esDueña:
         accion={
           esDueña && (
             <Boton href="/dashboard/plan" variante="secundario" tamano="sm">
-              {sinAcceso ? "Activar mi plan" : "Actualizar mi tarjeta"}
+              {sinAcceso ? "Activar mi plan" : "Resolver mi pago"}
             </Boton>
           )
         }

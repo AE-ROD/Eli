@@ -98,12 +98,14 @@ interface PropsDeCentroDeAyuda {
    * palabras neutras: es lo que usa /soporte, que es pública.
    */
   rubro?: string | null
+  /** El cobro está encendido (`COBRO_ACTIVO_DESDE`, lo lee la página del servidor): las respuestas del plan dependen de eso. */
+  cobroActivo?: boolean
 }
 
-export function CentroDeAyuda({ conSesion, emailDeSesion, rubro }: PropsDeCentroDeAyuda) {
+export function CentroDeAyuda({ conSesion, emailDeSesion, rubro, cobroActivo = false }: PropsDeCentroDeAyuda) {
   const palabras = useMemo(() => vocabularioDe(rubro).palabras, [rubro])
   const areas = useMemo(() => areasDelRubro(palabras), [palabras])
-  const preguntas = useMemo(() => preguntasDelRubro(rubro), [rubro])
+  const preguntas = useMemo(() => preguntasDelRubro(rubro, undefined, cobroActivo), [rubro, cobroActivo])
   const nombreDelArea = (elegida: AreaDeSoporte | null) =>
     elegida ? (areas.find((area) => area.valor === elegida)?.etiqueta ?? elegida) : null
 

@@ -162,8 +162,8 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes, cobroActiv
           </ul>
 
           <p className="mt-5 text-center text-[13px] text-texto-2">
-            Los dos planes traen la agenda, la página de reservas y los reportes completos. Los cambios en tu equipo se
-            cobran desde el mes siguiente, sin cobros a medio mes.{tuPlan ? ` Hoy tu plan es ${nombreDePlan(tuPlan)}; lo cambias en Configuración.` : ""}
+            Los dos planes traen la agenda, la página de reservas y los reportes completos.
+            {tuPlan ? ` Hoy tu plan es ${nombreDePlan(tuPlan)}; lo cambias en Configuración.` : ""}
           </p>
 
           {cobroActivo ? (

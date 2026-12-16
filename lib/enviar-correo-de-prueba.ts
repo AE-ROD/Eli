@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { enviarCorreoDePrueba, type TipoCorreoDePrueba } from "@/lib/email"
 import { tokenDeBaja } from "@/lib/baja-de-correos"
-import type { CorreoQueToca } from "@/lib/correos-de-prueba"
+import { claveDelCorreo, cobroEnLosCorreos, type CorreoQueToca } from "@/lib/correos-de-prueba"
 import { diasEntre, fechaYMinutosEn, zonaDelNegocio } from "@/lib/zona-horaria"
 import { registrarError } from "@/lib/registro-de-errores"
 import { cobroActivoDesde } from "@/lib/acceso"
@@ -10,7 +10,9 @@ import { urlBase } from "@/lib/url-base"
 
 /**
  * (servidor) Manda un correo del ciclo de prueba y lleva la cuenta en
- * `CorreoDeCuenta`, cuyo único `(businessId, tipo)` es el candado:
+ * `CorreoDeCuenta`, cuyo único `(businessId, tipo)` es el candado (en `tipo`
+ * va la clave de `claveDelCorreo`: el tipo, o el tipo con el día para los
+ * avisos de fin de un código):
  *
  * 1. Se inserta la fila ANTES de enviar. Si ya existía (P2002), otro proceso
  *    lo mandó o lo está mandando: no se repite.
@@ -39,9 +41,11 @@ export const SELECCION_PARA_CORREO = {
   pruebaTerminaEl: true,
   recibeCorreosDePrueba: true,
   user: { select: { id: true, name: true, email: true, correosDesactivados: true, emailVerificadoEn: true } },
-  correosDeCuenta: { select: { tipo: true } },
+  correosDeCuenta: { select: { tipo: true, enviadoAt: true } },
   // Para decir "plan gratis" y no "prueba" a quien llegó con un código.
   codigosCanjeados: { select: { id: true }, take: 1 },
+  // Quien ya paga no recibe avisos de fin de prueba (`cobroEnLosCorreos`).
+  suscripcion: { select: { estado: true, periodoHasta: true } },
 } satisfies Prisma.BusinessSelect
 
 export type NegocioParaCorreo = Prisma.BusinessGetPayload<{ select: typeof SELECCION_PARA_CORREO }>
@@ -66,8 +70,11 @@ export async function mandarCorreoDePrueba(
   // registra nada, así el correo sigue pendiente para cuando confirme.
   if (!negocio.user.emailVerificadoEn) return "sin-verificar"
 
+  const conCodigo = (negocio.codigosCanjeados?.length ?? 0) > 0
+  const clave = claveDelCorreo(tipo, correo.ultimoDia, conCodigo)
+
   try {
-    await prisma.correoDeCuenta.create({ data: { businessId: negocio.id, tipo }, select: { id: true } })
+    await prisma.correoDeCuenta.create({ data: { businessId: negocio.id, tipo: clave }, select: { id: true } })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "ya-enviado"
     registrarError(`guardando el correo de prueba "${tipo}"`, error)
@@ -77,6 +84,8 @@ export async function mandarCorreoDePrueba(
   let enviado = false
   try {
     const base = urlBase()
+    // El cobro de ESTE negocio: con la gracia inicial por delante, el fin de la prueba no lo deja en sólo lectura.
+    const cobro = cobroEnLosCorreos({ ...negocio, conCodigo }, new Date(), cobroActivoDesde())
     const resultado = await enviarCorreoDePrueba(tipo, {
       rubro: negocio.type,
       emailDueno: negocio.user.email,
@@ -87,9 +96,10 @@ export async function mandarCorreoDePrueba(
       enlaceDeBaja: `${base}/baja-de-correos/${tokenDeBaja(negocio.user.id)}`,
       ultimoDia: correo.ultimoDia,
       diasRestantes: correo.diasRestantes,
-      // Con el cobro apagado estos tres no cambian nada del texto de siempre (salvo "plan gratis" para quien canjeó un código).
-      cobroActivo: cobroActivoDesde() !== null,
-      conCodigo: (negocio.codigosCanjeados?.length ?? 0) > 0,
+      // Con el cobro apagado estos no cambian nada del texto de siempre (salvo "plan gratis" para quien canjeó un código).
+      cobroActivo: cobro.cobroActivo,
+      graciaHasta: cobro.graciaHasta ? fechaYMinutosEn(cobro.graciaHasta, zonaDelNegocio(negocio.timezone)).fecha : undefined,
+      conCodigo,
       enlacePlan: `${base}/dashboard/plan`,
     })
     if (resultado?.error) {
@@ -104,7 +114,7 @@ export async function mandarCorreoDePrueba(
   if (enviado) return "enviado"
 
   try {
-    await prisma.correoDeCuenta.deleteMany({ where: { businessId: negocio.id, tipo } })
+    await prisma.correoDeCuenta.deleteMany({ where: { businessId: negocio.id, tipo: clave } })
   } catch (error) {
     registrarError(`liberando el correo de prueba "${tipo}"`, error)
   }

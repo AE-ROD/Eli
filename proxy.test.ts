@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import type { NextRequest } from "next/server"
 
 const mockGetToken = vi.fn()
@@ -6,6 +6,11 @@ const mockVerificarLimite = vi.fn()
 
 vi.mock("next-auth/jwt", () => ({
   getToken: (...args: unknown[]) => mockGetToken(...args),
+}))
+
+const mockNegocioSinAcceso = vi.fn(async (_businessId: string) => false)
+vi.mock("@/lib/acceso-servidor", () => ({
+  negocioSinAcceso: (businessId: string) => mockNegocioSinAcceso(businessId),
 }))
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -494,9 +499,13 @@ describe("proxy — modo sólo lectura (negocio sin acceso)", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockVerificarLimite.mockResolvedValue({ permitido: true, restantes: 100 })
+    // La marca sólo vale con el cobro encendido.
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2027-01-10T00:00:00.000Z")
   })
+  afterEach(() => vi.unstubAllEnvs())
 
-  const sinAcceso = { id: "usuario-1", businessId: "negocio-1", sinAcceso: true }
+  // Un token recién revalidado: la marca se cree tal cual, sin ir a la base.
+  const sinAcceso = { id: "usuario-1", businessId: "negocio-1", sinAcceso: true, revalidadoEn: Date.now() }
 
   it.each(["POST", "PUT", "PATCH", "DELETE"])("%s a la API del negocio: 402 con el código 'sin-acceso'", async (metodo) => {
     const { default: proxy } = await import("./proxy")
@@ -571,6 +580,63 @@ describe("proxy — modo sólo lectura (negocio sin acceso)", () => {
     mockGetToken.mockResolvedValue(null)
 
     expect((await proxy(pedidoFalso("/api/citas", "POST"))).status).toBe(200)
+  })
+
+  it.each([
+    ["DELETE", "/api/equipo/pendientes/inv-1"],
+    ["POST", "/api/equipo/miembros/m-1/salida"],
+    ["PATCH", "/api/configuracion/plan"],
+  ])("lo que QUITA acceso o reabre el plan sigue abierto: %s %s", async (metodo, ruta) => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso(ruta, metodo))).status).toBe(200)
+  })
+
+  it.each([
+    ["POST", "/api/equipo"],
+    ["POST", "/api/equipo/pendientes/inv-1/reenviar"],
+    ["PUT", "/api/equipo/miembros/m-1"],
+    ["POST", "/api/equipo/miembros/m-1/servicios"],
+    ["PUT", "/api/configuracion/plan"],
+    ["PATCH", "/api/configuracion/plan/otra"],
+    ["PUT", "/api/configuracion/sedes/s-1"],
+    ["POST", "/api/equipo/miembros/m-1/salida/otra"],
+  ])("el resto de equipo y configuración sigue bloqueado (ruta y método exactos): %s %s", async (metodo, ruta) => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso(ruta, metodo))).status).toBe(402)
+  })
+
+  it("con el cobro apagado (apagado de emergencia) la marca vieja no bloquea nada", async () => {
+    const { default: proxy } = await import("./proxy")
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso("/api/citas", "POST"))).status).toBe(200)
+    expect(mockNegocioSinAcceso).not.toHaveBeenCalled()
+  })
+
+  it("un token que dejó de renovarse no conserva el acceso: se calcula en el acto contra la base", async () => {
+    const { default: proxy } = await import("./proxy")
+    // Emitido con acceso y nunca más revalidado (se bloqueó /api/auth/session o se usa la cookie fuera del navegador).
+    mockGetToken.mockResolvedValue({ id: "usuario-1", businessId: "negocio-1", revalidadoEn: Date.now() - 60 * 60 * 1000 })
+    mockNegocioSinAcceso.mockResolvedValueOnce(true)
+
+    const res = await proxy(pedidoFalso("/api/citas", "POST"))
+    expect(res.status).toBe(402)
+    expect(mockNegocioSinAcceso).toHaveBeenCalledWith("negocio-1")
+  })
+
+  it("con el token al día no se consulta la base, y las lecturas nunca la consultan", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue({ id: "usuario-1", businessId: "negocio-1", revalidadoEn: Date.now() })
+    expect((await proxy(pedidoFalso("/api/citas", "POST"))).status).toBe(200)
+
+    mockGetToken.mockResolvedValue({ id: "usuario-1", businessId: "negocio-1", revalidadoEn: 0 })
+    expect((await proxy(pedidoFalso("/api/citas", "GET"))).status).toBe(200)
+    expect(mockNegocioSinAcceso).not.toHaveBeenCalled()
   })
 })
 

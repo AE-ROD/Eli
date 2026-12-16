@@ -160,7 +160,7 @@ Mira las migraciones nuevas que bajaron:
 ls prisma/migrations | sed -n '/20261112140000/,$p'
 ```
 
-**Qué debes ver** exactamente estas siete líneas después de la primera
+**Qué debes ver** exactamente estas ocho líneas después de la primera
 (`20261112140000_etapa_9_endurecer_planes_y_sedes`), y ninguna más:
 
 ```
@@ -171,6 +171,7 @@ ls prisma/migrations | sed -n '/20261112140000/,$p'
 20261211130000_sala_de_espera
 20261211140000_aviso_no_puede_ir
 20261216120000_codigos_y_suscripciones
+20261216130000_bajas_de_whatsapp
 migration_lock.toml
 ```
 
@@ -182,7 +183,7 @@ actualizarla.
 ## 4. Las migraciones de la base de datos
 
 Una migración es un cambio a la base de datos (una tabla o columna nueva). **Las
-siete de esta tanda son aditivas**: agregan cosas y no borran ninguna. Por eso el
+ocho de esta tanda son aditivas**: agregan cosas y no borran ninguna. Por eso el
 código viejo (el que corre hoy) sigue funcionando con ellas ya puestas. Se aplican
 **antes** de desplegar el código nuevo, porque el nuevo no anda sin ellas.
 
@@ -218,13 +219,13 @@ psql -Atc "select migration_name from _prisma_migrations where finished_at is no
 ```
 
 **Qué debes ver:** la última que aparece arriba es
-`20261112140000_etapa_9_endurecer_planes_y_sedes`. **Ninguna** de las siete
+`20261112140000_etapa_9_endurecer_planes_y_sedes`. **Ninguna** de las ocho
 nuevas debe estar en esa lista todavía. Si alguna de las nuevas ya aparece, no
 pasa nada grave (el bucle de abajo la salta), pero escríbeme.
 
 ### 4.3 Aplicar las que faltan (el bucle seguro)
 
-Este bloque aplica **en orden** las siete migraciones. Para cada una:
+Este bloque aplica **en orden** las ocho migraciones. Para cada una:
 1. pregunta a la base si ya está registrada y, si lo está, **la salta**;
 2. si no, la aplica con `lock_timeout=5s` (si la base está ocupada y no suelta
    la tabla en 5 segundos, la migración falla entera sin dejar nada a medias);
@@ -234,7 +235,7 @@ Cópialo completo y pégalo de una vez:
 
 ```bash
 cd /opt/eli/repo && (
-for m in 20261121120000_sacar_del_equipo 20261122120000_paquetes_de_sesiones 20261122130000_verificar_correo 20261211120000_confirmar_la_hora_y_whatsapp 20261211130000_sala_de_espera 20261211140000_aviso_no_puede_ir 20261216120000_codigos_y_suscripciones; do
+for m in 20261121120000_sacar_del_equipo 20261122120000_paquetes_de_sesiones 20261122130000_verificar_correo 20261211120000_confirmar_la_hora_y_whatsapp 20261211130000_sala_de_espera 20261211140000_aviso_no_puede_ir 20261216120000_codigos_y_suscripciones 20261216130000_bajas_de_whatsapp; do
   hecha="$(psql -Atq -c "select count(*) from _prisma_migrations where migration_name = '$m' and finished_at is not null and rolled_back_at is null")" || { echo "NO PUDE CONSULTAR LA BASE. DETENTE Y ESCRIBEME."; exit 1; }
   if [ "$hecha" != "0" ]; then echo "--- ya estaba registrada, la salto: $m"; continue; fi
   echo "=== aplicando: $m"
@@ -308,11 +309,14 @@ UNION ALL SELECT '7 codigos_y_suscripciones',
   AND (SELECT count(*) = 10 FROM pg_constraint WHERE conname IN (
     'codigos_promocionales_plan_check', 'codigos_promocionales_meses_check', 'codigos_promocionales_codigo_check',
     'codigos_promocionales_canje_check', 'codigos_promocionales_excluyentes_check', 'codigos_promocionales_anulado_check',
-    'suscripciones_estado_check', 'suscripciones_plan_check', 'suscripciones_personas_check', 'suscripciones_proveedor_check'));
+    'suscripciones_estado_check', 'suscripciones_plan_check', 'suscripciones_personas_check', 'suscripciones_proveedor_check'))
+UNION ALL SELECT '8 bajas_de_whatsapp',
+  (SELECT count(*) = 1 FROM information_schema.tables WHERE table_name = 'bajas_de_whatsapp')
+  AND EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bajas_de_whatsapp_telefono_check');
 SQL
 ```
 
-**Qué debes ver:** una tabla de 10 filas y **todas con `t`** en la columna `ok`.
+**Qué debes ver:** una tabla de 11 filas y **todas con `t`** en la columna `ok`.
 Una sola `f` y te detienes: no despliegues, escríbeme con esa fila.
 
 (Una excepción posible: "3 verificar_correo: cuentas de antes verificadas" da
@@ -336,6 +340,7 @@ si no has desplegado todavía).
 | 5 | `20261211130000_sala_de_espera` | Dos columnas y un control para la sala de espera por profesional (pantalla del televisor). |
 | 6 | `20261211140000_aviso_no_puede_ir` | Una columna con que la clienta avisa "No puedo ir". |
 | 7 | `20261216120000_codigos_y_suscripciones` | Dos tablas nuevas: códigos promocionales y suscripciones. |
+| 8 | `20261216130000_bajas_de_whatsapp` | Una tabla nueva: los números que respondieron BAJA por WhatsApp y no deben recibir más mensajes. |
 
 **1. `sacar_del_equipo`**
 
@@ -484,6 +489,25 @@ psql -Atc "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('
 Deshacer: `DROP TABLE suscripciones, codigos_promocionales;` **sólo si ningún
 código se canjeó y nadie pagó** (si no, se perdería esa información).
 
+**8. `bajas_de_whatsapp`**
+
+Aplicar sola:
+
+```bash
+PGOPTIONS='-c lock_timeout=5s' psql -v ON_ERROR_STOP=1 -f prisma/migrations/20261216130000_bajas_de_whatsapp/migration.sql
+```
+
+Comprobar (debe responder `1`):
+
+```bash
+psql -Atc "SELECT count(*) FROM information_schema.tables WHERE table_name = 'bajas_de_whatsapp'"
+```
+
+Deshacer: `DROP TABLE "bajas_de_whatsapp";` **sólo con el código viejo
+desplegado y sabiendo que se pierde la lista de quienes pidieron BAJA** (a esas
+personas les volverían a llegar mensajes si vuelven a marcar la casilla al
+reservar). Escríbeme antes.
+
 ---
 
 ## 5. Desplegar el código nuevo
@@ -500,9 +524,9 @@ a 6 minutos.
 
 1. `==> Bajando los cambios de GitHub...` y `Versión a instalar: ...`.
 2. Un aviso grande: `ESTA VERSIÓN TRAE MIGRACIONES NUEVAS DE LA BASE DE DATOS`,
-   con la lista de las siete.
+   con la lista de las ocho.
 3. Luego, **un aviso en amarillo/`AVISO`: "La base NO tiene registradas como
-   aplicadas"** con las siete. **Es lo esperado**: las aplicaste, pero todavía
+   aplicadas"** con las ocho. **Es lo esperado**: las aplicaste, pero todavía
    no las anotaste en el registro de Prisma (eso es el paso 6). No es un error.
 4. Te pide: `Para continuar, escribe exactamente:  YA APLIQUE LAS MIGRACIONES`.
    Escríbelo **tal cual**, en mayúsculas, y Enter. (Sólo hazlo si el 4.4 dio
@@ -566,7 +590,7 @@ Ahora el bucle. Salta las que ya estén anotadas y se detiene al primer error:
 
 ```bash
 cd /opt/eli/current && (
-for m in 20261121120000_sacar_del_equipo 20261122120000_paquetes_de_sesiones 20261122130000_verificar_correo 20261211120000_confirmar_la_hora_y_whatsapp 20261211130000_sala_de_espera 20261211140000_aviso_no_puede_ir 20261216120000_codigos_y_suscripciones; do
+for m in 20261121120000_sacar_del_equipo 20261122120000_paquetes_de_sesiones 20261122130000_verificar_correo 20261211120000_confirmar_la_hora_y_whatsapp 20261211130000_sala_de_espera 20261211140000_aviso_no_puede_ir 20261216120000_codigos_y_suscripciones 20261216130000_bajas_de_whatsapp; do
   hecha="$(psql -Atq -c "select count(*) from _prisma_migrations where migration_name = '$m' and finished_at is not null and rolled_back_at is null")" || { echo "NO PUDE CONSULTAR LA BASE. DETENTE Y ESCRIBEME."; exit 1; }
   if [ "$hecha" != "0" ]; then echo "--- ya estaba anotada, la salto: $m"; continue; fi
   echo "=== anotando: $m"
@@ -586,7 +610,7 @@ configuración que carga; es normal.)
 psql -Atc "select migration_name from _prisma_migrations where migration_name >= '20261121' order by migration_name"
 ```
 
-**Qué debes ver:** las siete migraciones, una por línea, en este orden:
+**Qué debes ver:** las ocho migraciones, una por línea, en este orden:
 
 ```
 20261121120000_sacar_del_equipo
@@ -596,6 +620,7 @@ psql -Atc "select migration_name from _prisma_migrations where migration_name >=
 20261211130000_sala_de_espera
 20261211140000_aviso_no_puede_ir
 20261216120000_codigos_y_suscripciones
+20261216130000_bajas_de_whatsapp
 ```
 
 Y que el script de despliegue ya no se queje:
@@ -663,7 +688,7 @@ Si lo corres otra vez, vuelves a la versión nueva (va y viene entre las dos).
 
 ### 8.2 Qué NO deshace
 
-- **No deshace las migraciones.** Las siete siguen en la base, y está bien: son
+- **No deshace las migraciones.** Las ocho siguen en la base, y está bien: son
   aditivas y el código de hoy sigue funcionando con ellas (no usa las columnas
   ni tablas nuevas). No hace falta deshacerlas para volver atrás.
 - **No borra** lo que la gente haya hecho con las funciones nuevas mientras
@@ -872,6 +897,14 @@ fallan sin ruido y el correo sale igual.
 
 El orden importa (así nadie se adelanta con tu correo):
 
+0. **Si ya existe una cuenta con ese correo** (la creaste antes, o la pudo crear
+   otra persona), recupérala primero: en Iniciar sesión toca "¿Olvidaste tu
+   contraseña?" con `arodriguez@sistemaone.com` y crea una contraseña nueva
+   desde el enlace que te llega. Ojo: la migración que agregó la confirmación
+   de correo dio por confirmadas todas las cuentas que ya existían, así que una
+   cuenta vieja con tu correo **ya cuenta como confirmada**; con la contraseña
+   cambiada desde tu casilla, sólo tú tienes la llave. Si no existía ninguna,
+   sigue con el paso 1.
 1. **Regístrate** en eliagenda.com con `arodriguez@sistemaone.com`, como lo
    haría cualquier persona (queda con un negocio de prueba).
 2. **Abre el correo "Confirma tu correo" y confírmalo.** (Si no llega: revisa
@@ -887,7 +920,9 @@ El orden importa (así nadie se adelanta con tu correo):
    pestañas "Suscriptores" y "Códigos". Si ves "página no encontrada", la
    cuenta no tiene el correo confirmado o la variable no se leyó (¿reiniciaste?).
 6. Crea un código de 1 mes de prueba (para un negocio tuyo) y anótalo: se
-   canjea desde Plan, en el panel de un negocio.
+   canjea en «Activar mi plan» (`eliagenda.com/dashboard/plan`), con la cuenta
+   de la dueña de ese negocio, tocando «¿Tienes algún código?». Vale hasta el
+   final del día que dice el mensaje (hora de Chile).
 
 ### 10.5 Encender el cobro sin sorpresas
 
@@ -927,6 +962,10 @@ Este orden evita que algún negocio quede mal parado. **No saltes pasos.**
    fecha**; los nuevos parten con su prueba de 7 días. Reinicia (9.5).
 7. **Revisa** `/plataforma`: las tarjetas "en prueba", "con código", "pagando" y
    "sin acceso" deben calzar con lo que esperas (casi todos deben tener acceso).
+   Los negocios que ya existían aparecen como "Gracia inicial hasta el …" (hay
+   un filtro con ese nombre), **no** como "Sin acceso": `/plataforma` usa las
+   mismas reglas que el panel. Si alguno sale "Sin acceso", revisa que la fecha
+   de `COBRO_ACTIVO_DESDE` sea la que querías.
 8. **Después de esa fecha más los 30 días**, quienes no hayan activado su plan
    pasan a modo sólo lectura (nunca se borran datos). Revisa ese día
    `/plataforma` para acompañar a quien quedó sin acceso.

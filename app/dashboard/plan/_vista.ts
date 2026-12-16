@@ -1,4 +1,5 @@
 import type { MotivoDeAcceso } from "@/lib/acceso"
+import { tituloSinAcceso, type QueVencio } from "@/lib/franja-de-acceso"
 import type { PlanId } from "@/lib/planes"
 import { calcularPrecio, formatearPesos } from "@/lib/precios"
 
@@ -12,11 +13,34 @@ import { calcularPrecio, formatearPesos } from "@/lib/precios"
 export interface DatosDelPlan {
   /** `COBRO_ACTIVO_DESDE` está puesta: el cobro funciona. */
   cobroEncendido: boolean
-  acceso: { tiene: boolean; motivo: MotivoDeAcceso; hasta: string | null; diasRestantes: number | null }
+  acceso: {
+    tiene: boolean
+    motivo: MotivoDeAcceso
+    hasta: string | null
+    diasRestantes: number | null
+    /** Sin acceso: lo último que venció (para no decirle "tu prueba terminó" a quien pagó). */
+    vencio?: QueVencio
+  }
   /** La suscripción pagada, si hay (cualquier estado). */
-  suscripcion: { estado: string; plan: PlanId; personas: number; periodoHasta: string | null } | null
-  /** El código promocional que canjeó, si canjeó uno. */
-  codigo: { meses: number } | null
+  suscripcion: {
+    estado: string
+    plan: PlanId
+    personas: number
+    periodoHasta: string | null
+    /**
+     * Todavía cuenta (`suscripcionVigente`, `lib/acceso.ts`): activa o en pago
+     * fallido dentro de su plazo, o cancelada con días pagados. La calcula el
+     * servidor, con su reloj.
+     */
+    vigente: boolean
+    /** En pago fallido: días que quedan de los 7 de gracia. */
+    diasDeGracia: number | null
+  } | null
+  /**
+   * El código promocional que canjeó, si canjeó uno. `vigente`: su plazo
+   * (`pruebaTerminaEl`) todavía no termina; lo calcula el servidor, con su reloj.
+   */
+  codigo: { meses: number; vigente?: boolean } | null
   /** Cuándo termina la prueba o el período del código (`Business.pruebaTerminaEl`), ISO. */
   pruebaTerminaEl: string
   planDelNegocio: PlanId
@@ -42,11 +66,24 @@ export type VistaDelPlan =
   /** El cobro todavía no está encendido: nada se bloquea. */
   | "sin-cobro"
 
+/**
+ * Primero la SUSCRIPCIÓN, después el motivo del acceso. El motivo es el que
+ * dura más (`lib/acceso.ts`), y a quien paga podía tocarle "gracia inicial" o
+ * "código": la pantalla le decía que activara su plan o que era gratis, le
+ * ofrecía pagar otra vez (409) y no le mostraba «Dar de baja». Lo que paga se
+ * muestra también con el cobro apagado: si pagó, ve su plan y puede darse de baja.
+ * Lo mismo con un código vigente: con el cobro apagado se canjea igual, y sin
+ * esto la dueña recién canjeada volvía a "Todavía no se cobra", sin rastro de
+ * su código y con «¿Tienes algún código?» de nuevo (que sólo responde "ya usó").
+ */
 export function vistaDelPlan(datos: DatosDelPlan): VistaDelPlan {
   const { acceso, suscripcion, codigo } = datos
-  if (!datos.cobroEncendido) return "sin-cobro"
-  if (acceso.motivo === "suscripcion") return suscripcion?.estado === "cancelada" ? "baja-dada" : "pagado"
-  if (acceso.motivo === "gracia-de-pago") return "pago-fallido"
+  if (suscripcion?.vigente) {
+    if (suscripcion.estado === "activa") return "pagado"
+    if (suscripcion.estado === "pago-fallido") return "pago-fallido"
+    if (suscripcion.estado === "cancelada") return "baja-dada"
+  }
+  if (!datos.cobroEncendido) return codigo?.vigente ? "con-codigo" : "sin-cobro"
   if (acceso.motivo === "codigo" && codigo) return "con-codigo"
   if (acceso.tiene) return "en-prueba"
   return "sin-acceso"
@@ -114,6 +151,9 @@ export const FRASES = {
     pagar: "Pagar con tarjeta",
     tarjetaSegura: "Pagas en la página de Mercado Pago: tu tarjeta nunca pasa por Eli.",
     tienesCodigo: "¿Tienes algún código?",
+    /** Cuando todavía le quedan días (de prueba, de código o ya pagados): el cobro no espera a que terminen. */
+    seCobraHoy: (fecha: string) =>
+      `Si pagas ahora, el primer cobro es hoy y después cada mes: los días que te quedan (hasta el ${fecha}) no se descuentan.`,
   },
 
   enPrueba: (dias: number, fecha: string) =>
@@ -156,18 +196,21 @@ export const FRASES = {
   conCodigo: {
     titulo: "Tu plan Equipo es gratis por ahora",
     detalle: (fecha: string) => `Tu plan Equipo gratis hasta el ${fecha} (código).`,
-    aviso: "Cuando se acerque el fin puedes seguir con un plan de pago. No pierdes nada de lo que cargaste.",
+    aviso: "Cuando termine, puedes seguir con un plan de pago. No pierdes nada de lo que cargaste.",
     boton: "Activar mi plan de pago",
   },
 
   pagoFallido: {
     titulo: "No pudimos cobrar tu tarjeta",
-    detalle: (dias: number) => `Tienes ${textoDeDias(dias)} para actualizarla. Mientras tanto, usas Eli con normalidad.`,
-    boton: "Actualizar mi tarjeta",
+    detalle: (dias: number) =>
+      `Tienes ${textoDeDias(dias)} para resolverlo. Mientras tanto, usas Eli con normalidad. Mercado Pago vuelve a intentar el cobro solo: revisa que tu tarjeta tenga saldo, o paga abajo con otra tarjeta.`,
+    /** Lo que hace el botón de verdad: una suscripción nueva con otra tarjeta. La anterior se cancela al confirmarse el pago. */
+    boton: "Pagar con otra tarjeta",
+    otraTarjeta: "Con otra tarjeta se cobra hoy y la suscripción anterior se cancela, para que no se cobre dos veces.",
   },
 
   sinAcceso: {
-    titulo: "Tu prueba terminó",
+    titulo: (vencio: QueVencio = "prueba") => tituloSinAcceso(vencio),
     detalle: "Activa tu plan para seguir agendando; tus datos están a salvo. Mientras tanto puedes mirar todo, pero no agendar ni cobrar.",
   },
 

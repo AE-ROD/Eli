@@ -24,12 +24,16 @@ export function textoDeMeses(meses: number): string {
   return meses === 1 ? "1 mes" : `${meses} meses`
 }
 
-/** El mensaje sugerido para mandarle el código a quien lo recibe. */
+/**
+ * El mensaje sugerido para mandarle el código a quien lo recibe. Lleva la
+ * dirección directa de «Activar mi plan» (`/dashboard/plan`, donde está el
+ * canje): con el cobro apagado ningún botón del panel lleva ahí.
+ */
 export function mensajeParaEnviarElCodigo(codigo: string, meses: number, venceCanjeEn: Date | string): string {
   return (
     `Hola, este es tu código para activar ${textoDeMeses(meses)} de Eli: ${codigo}. ` +
-    `Vale hasta el ${diaLargo(venceCanjeEn)}. Se usa una sola vez: entra a eliagenda.com, ` +
-    `ve a Configuración › Plan y toca «¿Tienes algún código?»`
+    `Vale hasta el ${diaLargo(venceCanjeEn)}. Se usa una sola vez: entra a tu cuenta en eliagenda.com ` +
+    `(o créala), abre eliagenda.com/dashboard/plan («Activar mi plan») y toca «¿Tienes algún código?»`
   )
 }
 
@@ -37,6 +41,7 @@ export function mensajeParaEnviarElCodigo(codigo: string, meses: number, venceCa
 export const NOMBRE_DEL_ESTADO_DE_ACCESO = {
   prueba: "En prueba",
   codigo: "Con código",
+  "gracia-inicial": "Gracia inicial",
   activa: "Suscripción activa",
   "pago-fallido": "Pago fallido",
   cancelada: "Cancelada",
@@ -56,7 +61,11 @@ export function textoDelEstadoDeAcceso(estado: { tipo: string; hasta: string | n
     case "activa":
       return `${nombre} (renueva el ${dia})`
     case "cancelada":
+    case "gracia-inicial":
       return `${nombre} hasta el ${dia}`
+    case "pago-fallido":
+      // Hasta cuándo dura la gracia del pago: después queda sin acceso.
+      return `${nombre} (con acceso hasta el ${dia})`
     default:
       return nombre
   }

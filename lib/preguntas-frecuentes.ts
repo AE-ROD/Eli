@@ -123,6 +123,7 @@ export function resolverPreguntas(
 ): PreguntaFrecuente[] {
   return catalogo
     .filter((pregunta) => !(pregunta.sinClinica && contexto.enLaClinica))
+    .filter((pregunta) => !(pregunta.soloConCobro && !contexto.cobroActivo))
     .map((pregunta) => resolver(pregunta, contexto))
 }
 
@@ -131,12 +132,15 @@ export function resolverPreguntas(
  * vocabulario del rubro puesto en cada texto y, en la clínica dental, sin las
  * que explican algo que ahí no existe. Un rubro desconocido, vacío, `null` o
  * `undefined` recibe las palabras neutras, o sea los textos de siempre.
+ * `cobroActivo` (de `COBRO_ACTIVO_DESDE`, lo pasa la página del servidor):
+ * sin él, lo del plan dice "todavía no se cobra" y no aparece lo de pagar.
  */
 export function preguntasDelRubro(
   rubro: string | null | undefined,
   catalogo: readonly PreguntaDelCatalogo[] = CATALOGO,
+  cobroActivo = false,
 ): PreguntaFrecuente[] {
-  return resolverPreguntas({ palabras: vocabularioDe(rubro).palabras, enLaClinica: esRubroDental(rubro) }, catalogo)
+  return resolverPreguntas({ palabras: vocabularioDe(rubro).palabras, enLaClinica: esRubroDental(rubro), cobroActivo }, catalogo)
 }
 
 /**

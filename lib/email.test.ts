@@ -517,6 +517,22 @@ describe("lib/email — correos del ciclo de prueba", () => {
     }
   })
 
+  it("con el cobro encendido y la gracia inicial por delante, no anuncia el sólo lectura para el fin de la prueba", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+    const datos = { ...datosDePrueba, cobroActivo: true, graciaHasta: "2026-11-20", enlacePlan: "https://eli.app/dashboard/plan" }
+
+    await enviarCorreoDePrueba("quedan-3-dias", datos)
+    await enviarCorreoDePrueba("termina-hoy", datos)
+    await enviarCorreoDePrueba("plan-gratis-7-dias", { ...datos, conCodigo: true, diasRestantes: 7 })
+
+    for (const [{ html }] of enviarMock.mock.calls) {
+      expect(html).toContain("sigue con todas sus funciones hasta el viernes, 20 de noviembre")
+      expect(html).toContain("Activa tu plan antes de esa fecha")
+      expect(html).not.toContain("Activa tu plan para seguir agendando. Si no lo haces")
+      expect(html).toContain("Activar mi plan")
+    }
+  })
+
   it("con el cobro apagado el texto y el botón son los de siempre (aunque lleguen los datos nuevos)", async () => {
     const { enviarCorreoDePrueba } = await import("./email")
 
@@ -550,6 +566,38 @@ describe("lib/email — correos del ciclo de prueba", () => {
     expect(html).toContain("Activa tu plan para seguir agendando")
     expect(html).toContain("https://eli.app/dashboard/plan")
     expect(html).toContain("$34.990")
+  })
+
+  it("plan-gratis-7-dias: el asunto y el título dicen los días que quedan de verdad (un reintento sale con 6)", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+
+    await enviarCorreoDePrueba("plan-gratis-7-dias", { ...datosDePrueba, conCodigo: true, cobroActivo: true, diasRestantes: 6 })
+
+    const { html, subject } = enviarMock.mock.calls[0][0]
+    expect(subject).toBe("Tu plan gratis termina en 6 días")
+    expect(html).toContain("Tu plan gratis termina en 6 días")
+    expect(html).not.toContain("7 días")
+  })
+
+  it("la bienvenida de quien ya canjeó un código no promete «7 días de prueba»", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+
+    await enviarCorreoDePrueba("bienvenida", { ...datosDePrueba, conCodigo: true })
+
+    const { html } = enviarMock.mock.calls[0][0]
+    expect(html).not.toContain("días de prueba gratis")
+    expect(html).toContain("plan Equipo gratis hasta el sábado, 24 de octubre")
+  })
+
+  it("el correo de pago fallido dice lo mismo que la pantalla: reintento solo, u otra tarjeta desde Eli (y la anterior se cancela)", async () => {
+    const { enviarPagoFallido } = await import("./email")
+
+    await enviarPagoFallido({ emailUsuario: "d@x.cl", nombreUsuario: "Ana", nombreDelPlan: "Equipo", hasta: null, enlaceDelPlan: "https://eli.app/dashboard/plan" })
+
+    const { html } = enviarMock.mock.calls[0][0]
+    expect(html).toContain("Mercado Pago vuelve a intentar el cobro solo")
+    expect(html).toContain("la suscripción anterior se cancela")
+    expect(html).not.toContain("actualízala en tu cuenta de Mercado Pago")
   })
 
   it("los avisos de fin no prometen un cobro que todavía no existe", async () => {

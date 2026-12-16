@@ -51,6 +51,7 @@ En los textos hay dos tipos de marcas:
 | Marcador | Qué es |
 |---|---|
 | `[[DÍAS DE AVISO ANTES DE COBRAR]]` | Con cuánta anticipación se avisa que Eli empieza a cobrar |
+| `[[DÍAS DE GRACIA INICIAL]]` | Días que tienen los negocios que ya existían al empezar el cobro para activar su plan (el código usa 30, `DIAS_DE_GRACIA_INICIAL` en `lib/acceso.ts`, aún sin confirmar) |
 | `[[DÍAS DE AVISO DE CAMBIOS]]` | Anticipación para cambios de términos, de precios y de la política |
 | `[[DÍAS PARA CORREGIR]]` | Plazo que se le da a un negocio antes de suspenderlo |
 | `[[DÍAS DE AVISO DE CIERRE DEL SERVICIO]]` | Anticipación si Eli deja de existir |
@@ -125,9 +126,10 @@ Además:
     desde la agenda de su teléfono. El texto lo hace responsable de tener
     derecho a esos datos. Confirmar que basta.
 20. **Códigos promocionales** (Términos, sección 5, "Códigos promocionales"):
-    un solo uso, intransferible, sin valor en dinero, 7 días para canjearlo, plan
-    Equipo por la duración del código, sin renovación gratuita, y paso a cobro
-    mensual al terminar salvo que el negocio se dé de baja. Confirmar que se
+    un solo uso, intransferible, sin valor en dinero, hasta el final del 7.º día
+    para canjearlo, plan Equipo por la duración del código, sin renovación
+    gratuita, y al terminar **no** pasa solo a cobro: el negocio activa un plan
+    de pago o queda en modo sólo lectura. Confirmar que se
     puede anular un código no canjeado y que la redacción cumple la Ley 19.496
     (promociones y ofertas).
 21. **Qué ve el administrador de la plataforma** (Política de privacidad,
@@ -156,7 +158,7 @@ Donde el producto se queda corto, el texto lo dice con una nota
 | 6 | Cifrado | "Tus datos están cifrados" | Sólo en tránsito (HTTPS) y las contraseñas. El disco y los respaldos no están cifrados (`deploy/README.md`). El texto no promete cifrado en reposo |
 | 7 | Medición de visitas | "No usamos analítica" | El código carga Vercel Analytics en producción (`app/layout.tsx`, `components/analitica.tsx`), aunque Eli ya no corre en Vercel. Probablemente no envía nada, pero hay que comprobarlo y decidir: quitarlo o declararlo |
 | 8 | Correos enviados | "Al eliminarte se borra todo" | Los correos ya enviados quedan en el historial de Resend |
-| 9 | Fin de la prueba | "Al terminar la prueba pasa X" | No está definido. No hay cobro ni bloqueo: la cuenta sigue funcionando |
+| 9 | Fin de la prueba | "Al terminar la prueba pasa X" | Definido: con el cobro encendido (`COBRO_ACTIVO_DESDE` con fecha), el negocio sin plan queda en modo sólo lectura (no se borra nada); con el cobro apagado no hay cobro ni bloqueo. Los precios se muestran **más IVA** (no "IVA incluido") |
 | 10 | Aceptación de los términos | "Al crear la cuenta aceptas…" | El registro no muestra esa línea ni guarda que alguien aceptó, ni qué versión |
 | 11 | Verificar el correo | "Verificamos tu correo" | Según `docs/PRODUCTO.md` no se verifica. Hay trabajo en curso sin publicar que lo agrega. Los textos no afirman nada al respecto |
 | 12 | Derechos de quien reserva | "Puedes ver y descargar tus datos" | Quien reserva no tiene cuenta. Sólo puede cancelar o cambiar su hora, darse de baja y salir de la lista. El resto lo pide al negocio |

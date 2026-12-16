@@ -1071,6 +1071,13 @@ export interface DatosCorreoDePrueba {
    * dato (o falso), los textos son los de siempre.
    */
   cobroActivo?: boolean
+  /**
+   * Con el cobro encendido, si al terminar la prueba el negocio sigue con
+   * acceso por la gracia inicial (existía antes de encender el cobro): su
+   * último día, "AAAA-MM-DD" en la zona del negocio. Los avisos de fin dicen
+   * entonces hasta cuándo sigue todo, en vez de "queda en sólo lectura".
+   */
+  graciaHasta?: string
   /** El negocio canjeó un código promocional: su "prueba" es un plan Equipo gratis y los textos lo dicen. */
   conCodigo?: boolean
   /** `${NEXTAUTH_URL}/dashboard/plan`: «Activar mi plan». Sin él, el botón lleva al panel. */
@@ -1109,8 +1116,17 @@ const SIN_COBRO_TODAVIA = html`Todavía no se cobra nada y no tienes que hacer n
 /** Con el cobro encendido: qué pasa si no se activa el plan, dicho sin asustar (los datos nunca se borran). */
 const ACTIVA_TU_PLAN = html`Activa tu plan para seguir agendando. Si no lo haces, tu negocio queda en modo sólo lectura: puedes mirar todo, pero no agendar ni cobrar, y tus datos están a salvo. Los precios no incluyen IVA (se les suma el 19 %).`
 
-/** El cierre de los avisos de fin de prueba: "activa tu plan" con el cobro encendido, "todavía no se cobra" sin él. */
-const cierreDeLaPrueba = (datos: DatosCorreoDePrueba) => (datos.cobroActivo ? ACTIVA_TU_PLAN : SIN_COBRO_TODAVIA)
+/** Con el cobro encendido pero la gracia inicial por delante: al terminar la prueba no queda en sólo lectura todavía. */
+const conGraciaHasta = (dia: string) =>
+  html`Tu negocio sigue con todas sus funciones hasta el ${diaLegible(dia)}. Activa tu plan antes de esa fecha para seguir agendando; si no, queda en modo sólo lectura: puedes mirar todo, pero no agendar ni cobrar, y tus datos están a salvo. Los precios no incluyen IVA (se les suma el 19 %).`
+
+/**
+ * El cierre de los avisos de fin de prueba: "activa tu plan" con el cobro
+ * encendido, hasta cuándo sigue todo si le queda gracia inicial, y "todavía
+ * no se cobra" sin cobro.
+ */
+const cierreDeLaPrueba = (datos: DatosCorreoDePrueba) =>
+  datos.cobroActivo ? (datos.graciaHasta ? conGraciaHasta(datos.graciaHasta) : ACTIVA_TU_PLAN) : SIN_COBRO_TODAVIA
 
 /** El botón de los avisos de fin de prueba: lleva a activar el plan con el cobro encendido. */
 const botonDeLaPrueba = (datos: DatosCorreoDePrueba) =>
@@ -1129,7 +1145,10 @@ function correoDePrueba(tipo: TipoCorreoDePrueba, datos: DatosCorreoDePrueba): C
         ...base,
         asunto: asunto`Te damos la bienvenida a Eli`,
         titulo: `Tu ${palabras.negocio.singular} ya está en Eli`,
-        intro: html`Hola <strong>${datos.nombreDueno}</strong>, <strong>${datos.nombreNegocio}</strong> ya tiene su espacio en Eli. Tienes ${DIAS_DE_PRUEBA} días de prueba gratis, sin tarjeta. Para empezar a recibir reservas, te faltan tres pasos:`,
+        // Quien ya canjeó un código no tiene "7 días de prueba": tiene su plan Equipo gratis hasta el fin del código.
+        intro: datos.conCodigo
+          ? html`Hola <strong>${datos.nombreDueno}</strong>, <strong>${datos.nombreNegocio}</strong> ya tiene su espacio en Eli, con tu plan Equipo gratis hasta el ${diaLegible(datos.ultimoDia)}. Para empezar a recibir reservas, te faltan tres pasos:`
+          : html`Hola <strong>${datos.nombreDueno}</strong>, <strong>${datos.nombreNegocio}</strong> ya tiene su espacio en Eli. Tienes ${DIAS_DE_PRUEBA} días de prueba gratis, sin tarjeta. Para empezar a recibir reservas, te faltan tres pasos:`,
         pasos: [
           { titulo: "Define tu horario", texto: `Los días y las horas en que atiendes. Tus ${clientes} solo ven horas libres dentro de ese horario.` },
           { titulo: `Agrega tus ${palabras.servicio.plural}`, texto: "Qué ofreces, cuánto dura y cuánto cuesta." },
@@ -1188,12 +1207,13 @@ function correoDePrueba(tipo: TipoCorreoDePrueba, datos: DatosCorreoDePrueba): C
     case "plan-gratis-7-dias":
       return {
         ...base,
-        asunto: asunto`Tu plan gratis termina en 7 días`,
-        titulo: "Tu plan gratis termina en 7 días",
+        // Los días de verdad: el aviso sale entre 4 y 7 días antes (un reintento o un correo confirmado tarde lo corren).
+        asunto: asunto`Tu plan gratis termina en ${datos.diasRestantes} días`,
+        titulo: `Tu plan gratis termina en ${datos.diasRestantes} días`,
         intro: html`Hola <strong>${datos.nombreDueno}</strong>, el plan Equipo gratis de <strong>${datos.nombreNegocio}</strong> termina el ${diaLegible(datos.ultimoDia)}. Hasta ese día usas Eli completo. Para seguir después, puedes activar tu plan de pago. Estos son los planes:`,
         detalle: detalleDePlanes(),
         boton: botonDeLaPrueba(datos),
-        cierre: ACTIVA_TU_PLAN,
+        cierre: datos.graciaHasta ? conGraciaHasta(datos.graciaHasta) : ACTIVA_TU_PLAN,
       }
   }
 }
@@ -1543,7 +1563,9 @@ export function enviarPagoFallido(datos: DatosCorreoDeCobro) {
     titulo: "No pudimos cobrar tu tarjeta",
     intro: html`Hola <strong>${datos.nombreUsuario}</strong>, no pudimos cobrar tu plan <strong>${datos.nombreDelPlan}</strong> a tu tarjeta. Tienes 7 días para resolverlo sin perder nada.`,
     boton: { texto: "Resolver mi pago", enlace: datos.enlaceDelPlan },
-    cierre: html`Revisa que tu tarjeta tenga saldo y siga vigente, o actualízala en tu cuenta de Mercado Pago. Pasado el plazo, tu negocio queda en sólo lectura: no se borra nada y se reactiva apenas se pague.`,
+    // Lo mismo que dice la pantalla del plan: Mercado Pago reintenta solo con la misma tarjeta, o se paga con otra
+    // desde Eli (se cobra hoy y la suscripción anterior se cancela, para que no se cobre dos veces).
+    cierre: html`Mercado Pago vuelve a intentar el cobro solo: revisa que tu tarjeta tenga saldo y siga vigente. Si prefieres pagar con otra tarjeta, hazlo desde tu plan en Eli: se cobra ese día y la suscripción anterior se cancela, para que no se cobre dos veces. Pasado el plazo, tu negocio queda en sólo lectura: no se borra nada y se reactiva apenas se pague.`,
   })
 }
 

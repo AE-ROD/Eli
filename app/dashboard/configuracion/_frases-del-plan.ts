@@ -59,8 +59,13 @@ export function frasesDelPlan(palabras: PalabrasDelRubro) {
     incluye,
     incluyeEtiqueta: "Incluye",
     noIncluyeEtiqueta: "No incluye",
-    /** Lo que se dice del cobro, en todas partes igual. */
+    /** Lo que se dice del cobro con el cobro APAGADO, en todas partes igual. */
     cobro: "Todavía no se cobra: el cobro llega pronto. Mientras tanto, cambiar de plan no cuesta nada.",
+    /**
+     * Con el cobro encendido: cambiar el plan de la cuenta no toca la
+     * suscripción de Mercado Pago, así que no se puede decir "no cuesta nada".
+     */
+    cobroEncendido: "Cambiar de plan aquí no cambia lo que pagas: el pago se elige en «Activar mi plan».",
     cambiar: {
       /** «Cambiar a Equipo» / «Cambiar a Independiente». */
       boton: (destino: string): string => `Cambiar a ${destino}`,

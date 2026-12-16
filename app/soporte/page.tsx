@@ -6,6 +6,7 @@ import { Antetitulo } from "@/components/comunes/antetitulo"
 import { Boton } from "@/components/comunes/boton"
 import { LogoEli } from "@/components/comunes/logo-eli"
 import { CentroDeAyuda } from "@/components/soporte/centro-de-ayuda"
+import { cobroActivoDesde } from "@/lib/acceso"
 
 export const metadata: Metadata = {
   title: "Centro de ayuda — Eli",
@@ -80,7 +81,11 @@ export default async function PaginaSoporte() {
 
           <div className="mt-10 md:mt-12">
             {/* Sin `rubro` a propósito: esta página es pública y habla con las palabras neutras. */}
-            <CentroDeAyuda conSesion={conSesion} emailDeSesion={session?.user?.email || undefined} />
+            <CentroDeAyuda
+              conSesion={conSesion}
+              emailDeSesion={session?.user?.email || undefined}
+              cobroActivo={cobroActivoDesde() !== null}
+            />
           </div>
         </div>
       </main>

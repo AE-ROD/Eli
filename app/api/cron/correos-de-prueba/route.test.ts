@@ -122,6 +122,34 @@ describe("GET /api/cron/correos-de-prueba", () => {
     ])
   })
 
+  it("a quien ya paga un plan vigente no le manda el aviso de fin de prueba", async () => {
+    const { GET } = await import("./route")
+    const pagando = {
+      ...negocioDeHace("pagando", 4),
+      suscripcion: { estado: "activa", periodoHasta: new Date("2026-11-22T15:00:00Z") },
+    }
+    const vencida = {
+      ...negocioDeHace("vencida", 4),
+      suscripcion: { estado: "activa", periodoHasta: new Date("2026-09-22T15:00:00Z") },
+    }
+    prismaMock.business.findMany.mockResolvedValueOnce([pagando, vencida])
+
+    await GET(autorizado())
+
+    expect(mockMandar.mock.calls.map(([negocio, correo]) => [negocio.id, correo.tipo])).toEqual([["vencida", "quedan-3-dias"]])
+  })
+
+  it("con COBRO_ACTIVO_DESDE futuro el aviso de fin sale, y el cobro se mira por negocio", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2026-11-01T00:00:00Z")
+    const { GET } = await import("./route")
+    prismaMock.business.findMany.mockResolvedValueOnce([negocioDeHace("c", 4)])
+
+    await GET(autorizado())
+
+    expect(mockMandar).toHaveBeenCalledTimes(1)
+    expect(mockMandar.mock.calls[0][1]).toMatchObject({ tipo: "quedan-3-dias" })
+  })
+
   it("'ya-enviado' (otro proceso ganó el candado) no cuenta como enviado ni como fallido", async () => {
     const { GET } = await import("./route")
     prismaMock.business.findMany.mockResolvedValueOnce([negocioDeHace("a", 3)])

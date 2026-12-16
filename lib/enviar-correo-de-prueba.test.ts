@@ -30,8 +30,9 @@ const negocio = {
     correosDesactivados: false,
     emailVerificadoEn: new Date("2026-10-20T15:05:00Z") as Date | null,
   },
-  correosDeCuenta: [],
+  correosDeCuenta: [] as Array<{ tipo: string; enviadoAt: Date }>,
   codigosCanjeados: [] as Array<{ id: string }>,
+  suscripcion: null as { estado: string; periodoHasta: Date | null } | null,
 }
 
 const consejo = { tipo: "consejo" as const, ultimoDia: "2026-10-27", diasRestantes: 4 }
@@ -246,5 +247,51 @@ describe("mandarCorreoDePrueba: lo que dice el cobro y el código", () => {
     await mandarCorreoDePrueba({ ...negocio, codigosCanjeados: [{ id: "c1" }] }, consejo)
 
     expect(datosEnviados()).toMatchObject({ cobroActivo: true, conCodigo: true })
+  })
+
+  it("con el cobro encendido pero gracia inicial por delante, pasa hasta cuándo (en la zona del negocio)", async () => {
+    // El negocio se creó el 20/10/2026: antes de encender el cobro, así que tiene 30 días desde esa fecha.
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2027-01-10T12:00:00Z")
+    const { mandarCorreoDePrueba } = await import("./enviar-correo-de-prueba")
+
+    await mandarCorreoDePrueba(negocio, { tipo: "quedan-3-dias", ultimoDia: "2026-10-27", diasRestantes: 3 })
+
+    expect(datosEnviados()).toMatchObject({ cobroActivo: true, graciaHasta: "2027-02-09" })
+  })
+
+  it("con el cobro encendido y sin gracia, no pasa graciaHasta", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2026-10-01T00:00:00Z")
+    const { mandarCorreoDePrueba } = await import("./enviar-correo-de-prueba")
+
+    await mandarCorreoDePrueba(negocio, { tipo: "quedan-3-dias", ultimoDia: "2026-10-27", diasRestantes: 3 })
+
+    expect(datosEnviados()).toMatchObject({ cobroActivo: true })
+    expect(datosEnviados().graciaHasta).toBeUndefined()
+  })
+
+  it("el aviso de fin de un código se guarda con su día, y si falla se libera esa misma clave", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    const { mandarCorreoDePrueba } = await import("./enviar-correo-de-prueba")
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    mockEnviarCorreoDePrueba.mockResolvedValueOnce(null)
+    prismaMock.correoDeCuenta.deleteMany.mockResolvedValue({ count: 1 })
+
+    const resultado = await mandarCorreoDePrueba(
+      { ...negocio, codigosCanjeados: [{ id: "c1" }] },
+      { tipo: "termina-hoy", ultimoDia: "2027-04-18", diasRestantes: 0 },
+    )
+
+    expect(resultado).toBe("fallido")
+    expect(prismaMock.correoDeCuenta.create).toHaveBeenCalledWith({
+      data: { businessId: "negocio-1", tipo: "termina-hoy:2027-04-18" },
+      select: { id: true },
+    })
+    expect(prismaMock.correoDeCuenta.deleteMany).toHaveBeenCalledWith({ where: { businessId: "negocio-1", tipo: "termina-hoy:2027-04-18" } })
+  })
+
+  it("la consulta trae lo que hace falta para saber si ya paga y cuándo salió cada aviso", async () => {
+    const { SELECCION_PARA_CORREO } = await import("./enviar-correo-de-prueba")
+    expect(SELECCION_PARA_CORREO.suscripcion.select).toMatchObject({ estado: true, periodoHasta: true })
+    expect(SELECCION_PARA_CORREO.correosDeCuenta.select).toMatchObject({ tipo: true, enviadoAt: true })
   })
 })

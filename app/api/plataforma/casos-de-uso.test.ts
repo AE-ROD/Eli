@@ -208,7 +208,7 @@ describe("la puerta: sólo el administrador verificado entra", () => {
 })
 
 describe("crear un código", () => {
-  it("el administrador crea uno de 12 meses: formato, plan Equipo, vence en 7 días y queda con su correo", async () => {
+  it("el administrador crea uno de 12 meses: formato, plan Equipo, vale hasta el final del día 7 y queda con su correo", async () => {
     mockGetServerSession.mockResolvedValue(sesionDe("u-admin", "ARodriguez@SistemaOne.com", { role: "owner", businessId: "n-admin" }))
     const { codigos } = await rutas()
 
@@ -216,9 +216,11 @@ describe("crear un código", () => {
     const datos = await respuesta.json()
 
     expect(respuesta.status).toBe(201)
-    expect(datos.codigo.codigo).toMatch(/^ELI-BARBERIALOPEZCIA-12M-[A-HJKMNP-Z2-9]{4}$/)
+    expect(datos.codigo.codigo).toMatch(/^ELI-BARBERIALOPEZCIA-12M-[A-HJKMNP-Z2-9]{8}$/)
     expect(datos.codigo).toMatchObject({ etiqueta: "Barbería López & Cía", meses: 12, estado: "disponible" })
-    expect(new Date(datos.codigo.venceCanjeEn).getTime()).toBe(AHORA.getTime() + 7 * DIA)
+    // Creado el 16/12 a las 12:00 de Chile: vale todo el 23/12 (hasta las 23:59:59.999 de Chile, UTC-3 en verano).
+    const FIN_DEL_23 = new Date("2026-12-24T02:59:59.999Z")
+    expect(new Date(datos.codigo.venceCanjeEn).getTime()).toBe(FIN_DEL_23.getTime())
 
     const guardados = await base.prisma.codigoPromocional.findMany()
     expect(guardados).toHaveLength(1)
@@ -230,7 +232,7 @@ describe("crear un código", () => {
       canjeadoEn: null,
       anuladoEn: null,
     })
-    expect(guardados[0].venceCanjeEn).toEqual(new Date(AHORA.getTime() + 7 * DIA))
+    expect(guardados[0].venceCanjeEn).toEqual(FIN_DEL_23)
   })
 
   it("la respuesta trae sólo lo que la pantalla muestra", async () => {
@@ -269,24 +271,24 @@ describe("crear un código", () => {
 
   it("si el código choca con uno que ya existe, se reintenta con otro azar", async () => {
     mockGetServerSession.mockResolvedValue(sesionAdmin)
-    await base.prisma.codigoPromocional.create({ data: codigo("viejo", { codigo: "ELI-PRUEBA-12M-AAAA" }) })
-    // Las primeras 4 tiradas dan 'A' (choca); las siguientes dan 'B'.
+    await base.prisma.codigoPromocional.create({ data: codigo("viejo", { codigo: "ELI-PRUEBA-12M-AAAAAAAA" }) })
+    // Las primeras 8 tiradas (un código entero) dan 'A' (choca); las siguientes dan 'B'.
     let tiradas = 0
-    azar.forzado = () => (tiradas++ < 4 ? 0 : 1)
+    azar.forzado = () => (tiradas++ < 8 ? 0 : 1)
     const { codigos } = await rutas()
 
     const respuesta = await codigos.POST(pedido("/api/plataforma/codigos", "POST", { etiqueta: "Prueba", meses: 12 }))
     const datos = await respuesta.json()
 
     expect(respuesta.status).toBe(201)
-    expect(datos.codigo.codigo).toBe("ELI-PRUEBA-12M-BBBB")
-    expect(tiradas).toBe(8)
+    expect(datos.codigo.codigo).toBe("ELI-PRUEBA-12M-BBBBBBBB")
+    expect(tiradas).toBe(16)
     expect(await base.prisma.codigoPromocional.count()).toBe(2)
   })
 
   it("si el azar choca todas las veces, responde 503 sin guardar nada nuevo ni mostrar el código", async () => {
     mockGetServerSession.mockResolvedValue(sesionAdmin)
-    await base.prisma.codigoPromocional.create({ data: codigo("viejo", { codigo: "ELI-PRUEBA-12M-AAAA" }) })
+    await base.prisma.codigoPromocional.create({ data: codigo("viejo", { codigo: "ELI-PRUEBA-12M-AAAAAAAA" }) })
     azar.forzado = () => 0
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const { codigos } = await rutas()
@@ -512,6 +514,30 @@ describe("la lista de suscriptores", () => {
       expect(filtrado.items.map((i: { nombre: string }) => i.nombre), estado).toEqual([nombre])
     }
     expect((await suscriptores.GET(pedido("/api/plataforma/suscriptores?estado=inventado"))).status).toBe(400)
+  })
+
+  it("con el cobro encendido, un negocio de antes del cobro está en gracia inicial (no 'sin acceso'), como en el panel", async () => {
+    mockGetServerSession.mockResolvedValue(sesionAdmin)
+    const cobroDesde = new Date(AHORA.getTime() - 5 * DIA)
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde.toISOString())
+    const pasado = new Date(AHORA.getTime() - 2 * DIA)
+    base.reiniciar({
+      user: ["a", "b"].map((l) => usuario(`u-${l}`, `${l}@x.cl`)).concat(usuario("u-admin", CORREO_ADMIN)),
+      business: [
+        negocio("n-a", "u-a", "De antes", { pruebaTerminaEl: pasado, createdAt: new Date(AHORA.getTime() - 40 * DIA) }),
+        negocio("n-b", "u-b", "De después", { pruebaTerminaEl: pasado, createdAt: new Date(AHORA.getTime() - 3 * DIA) }),
+      ],
+    })
+    const { suscriptores } = await rutas()
+
+    const datos = await (await suscriptores.GET(pedido("/api/plataforma/suscriptores"))).json()
+    const estados = Object.fromEntries(datos.items.map((i: { nombre: string; estado: unknown }) => [i.nombre, i.estado]))
+
+    expect(estados["De antes"]).toEqual({ tipo: "gracia-inicial", hasta: new Date(cobroDesde.getTime() + 30 * DIA).toISOString(), meses: null })
+    expect(estados["De después"]).toMatchObject({ tipo: "sin-acceso" })
+    expect(datos.resumen.sinAcceso).toBe(1)
+    const filtrado = await (await suscriptores.GET(pedido("/api/plataforma/suscriptores?estado=gracia-inicial"))).json()
+    expect(filtrado.items.map((i: { nombre: string }) => i.nombre)).toEqual(["De antes"])
   })
 
   it("las personas son la dueña más el equipo que sigue en él (los archivados no cuentan)", async () => {

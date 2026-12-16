@@ -3,6 +3,7 @@ import { sesionDelServidor } from "@/lib/sesion-del-servidor"
 import { actorDeSesion } from "@/lib/permisos"
 import { BarraSuperior } from "@/components/panel/barra-superior"
 import { CentroDeAyuda } from "@/components/soporte/centro-de-ayuda"
+import { cobroActivoDesde } from "@/lib/acceso"
 
 /**
  * Ayuda del panel: el centro de ayuda con sesión, para todos los roles. El
@@ -25,7 +26,12 @@ export default async function PaginaAyuda() {
       />
 
       <div className="max-w-4xl px-4 pt-6 pb-12 sm:px-6 escritorio:pt-8">
-        <CentroDeAyuda conSesion emailDeSesion={session?.user?.email ?? undefined} rubro={actor.rubro} />
+        <CentroDeAyuda
+          conSesion
+          emailDeSesion={session?.user?.email ?? undefined}
+          rubro={actor.rubro}
+          cobroActivo={cobroActivoDesde() !== null}
+        />
       </div>
     </div>
   )

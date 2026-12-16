@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation"
 import { Aviso } from "@/components/panel/aviso"
 import { BarraSuperior } from "@/components/panel/barra-superior"
+import { diasHasta, finDeLaSuscripcion, suscripcionVigente, type SuscripcionParaAcceso } from "@/lib/acceso"
 import { leerAcceso } from "@/lib/acceso-servidor"
+import { queVencio } from "@/lib/franja-de-acceso"
 import { EN_EL_EQUIPO } from "@/lib/equipo-activo"
 import { actorDeSesion, puedeGestionarSuscripcion } from "@/lib/permisos"
 import { planConocido } from "@/lib/planes"
@@ -17,6 +19,12 @@ import { FRASES, type DatosDelPlan } from "./_vista"
  * el navegador. Los demás roles ven una línea que les dice a quién avisarle.
  * Mientras llega, `loading.tsx` muestra el esqueleto.
  */
+/** Días que quedan de la gracia de un pago fallido (0 si ya pasó). */
+function diasDeGraciaDe(suscripcion: SuscripcionParaAcceso, ahora: Date): number {
+  const fin = finDeLaSuscripcion(suscripcion)
+  return fin ? diasHasta(fin, ahora) : 0
+}
+
 export default async function PaginaDelPlan() {
   const session = await sesionDelServidor()
   const actor = actorDeSesion(session)
@@ -35,8 +43,9 @@ export default async function PaginaDelPlan() {
     )
   }
 
+  const ahora = new Date()
   const [acceso, negocio, profesionales] = await Promise.all([
-    leerAcceso(actor.businessId),
+    leerAcceso(actor.businessId, ahora),
     prisma.business.findUnique({ where: { id: actor.businessId }, select: { plan: true, timezone: true } }),
     // Para proponer cuántas personas atienden: los profesionales del equipo (más la dueña, que se suma abajo).
     prisma.businessMember.count({ where: { businessId: actor.businessId, role: "worker", ...EN_EL_EQUIPO } }),
@@ -52,6 +61,7 @@ export default async function PaginaDelPlan() {
       motivo: acceso.motivo,
       hasta: acceso.hasta?.toISOString() ?? null,
       diasRestantes: acceso.diasRestantes,
+      ...(acceso.tiene ? {} : { vencio: queVencio(acceso.vencio) }),
     },
     suscripcion: suscripcion
       ? {
@@ -59,9 +69,13 @@ export default async function PaginaDelPlan() {
           plan: planConocido(suscripcion.plan) ?? planDelNegocio,
           personas: suscripcion.personas,
           periodoHasta: suscripcion.periodoHasta?.toISOString() ?? null,
+          vigente: suscripcionVigente(suscripcion, ahora),
+          diasDeGracia: suscripcion.estado === "pago-fallido" ? diasDeGraciaDe(suscripcion, ahora) : null,
         }
       : null,
-    codigo: acceso.codigo ? { meses: acceso.codigo.meses } : null,
+    codigo: acceso.codigo
+      ? { meses: acceso.codigo.meses, vigente: acceso.pruebaTerminaEl.getTime() > ahora.getTime() }
+      : null,
     pruebaTerminaEl: acceso.pruebaTerminaEl.toISOString(),
     planDelNegocio,
     personasSugeridas: planDelNegocio === "independiente" ? 1 : profesionales + 1,

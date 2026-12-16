@@ -166,7 +166,9 @@ export function SeccionPlan({ plan: planInicial, integrantes, invitacionesPendie
       </p>
 
       <AnimatePresence>
-        {cambio && <ModalCambiarDePlan cambio={cambio} alCambiar={alCambiar} alCerrar={() => setCambio(null)} />}
+        {cambio && (
+          <ModalCambiarDePlan cambio={cambio} alCambiar={alCambiar} alCerrar={() => setCambio(null)} cobroActivo={cobroActivo} />
+        )}
       </AnimatePresence>
     </section>
   )

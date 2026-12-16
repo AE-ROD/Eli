@@ -71,19 +71,41 @@ function comoPalabras(texto: string): string {
   return ` ${normalizarTexto(texto).replace(/[^a-z0-9]+/g, " ").trim()} `
 }
 
-describe("sin rubro: exactamente los textos de siempre", () => {
-  const neutras = preguntasDelRubro(null)
+/** Las que sólo valen con el cobro encendido (`soloConCobro`): con él apagado, Ayuda no habla de pagar ni del modo sólo lectura. */
+const SOLO_CON_COBRO = new Set(["cuenta-activar-plan", "cuenta-si-no-pago"])
 
-  it("son las mismas 71 preguntas, en el mismo orden", () => {
+describe("sin rubro: exactamente los textos de siempre", () => {
+  /** Con el cobro apagado, que es lo que se usa por defecto. */
+  const neutras = preguntasDelRubro(null)
+  const conCobro = preguntasDelRubro(null, CATALOGO, true)
+
+  it("son las mismas 71 preguntas, en el mismo orden (con el cobro apagado, sin las que sólo valen con él)", () => {
     expect(PREGUNTAS_DE_SIEMPRE).toHaveLength(71)
-    expect(idsDe(neutras)).toEqual(idsDe(PREGUNTAS_DE_SIEMPRE))
+    expect(idsDe(conCobro)).toEqual(idsDe(PREGUNTAS_DE_SIEMPRE))
+    expect(idsDe(neutras)).toEqual(idsDe(PREGUNTAS_DE_SIEMPRE).filter((id) => !SOLO_CON_COBRO.has(id)))
   })
 
   it("cada una dice lo mismo: pregunta, respuesta, palabras clave, área y si es para fallas", () => {
     for (const deSiempre of PREGUNTAS_DE_SIEMPRE) {
-      const actual = neutras.find((pregunta) => pregunta.id === deSiempre.id)
-      expect(actual, deSiempre.id).toEqual(deSiempre)
+      const porId = (lista: readonly PreguntaFrecuente[]) => lista.find((pregunta) => pregunta.id === deSiempre.id)
+      if (SOLO_CON_COBRO.has(deSiempre.id)) {
+        expect(porId(neutras), deSiempre.id).toBeUndefined()
+        expect(porId(conCobro), deSiempre.id).toEqual(deSiempre)
+        continue
+      }
+      expect(porId(neutras), deSiempre.id).toEqual(deSiempre)
+      // Con el cobro encendido dicen lo mismo, salvo la prueba, que dice cómo seguir.
+      if (deSiempre.id !== "cuenta-prueba") expect(porId(conCobro), deSiempre.id).toEqual(deSiempre)
     }
+  })
+
+  it("Ayuda no se contradice con el cobro: apagado dice 'todavía no se cobra' y no explica cómo pagar; encendido, cómo activar el plan", () => {
+    const prueba = (lista: readonly PreguntaFrecuente[]) => lista.find((pregunta) => pregunta.id === "cuenta-prueba")?.respuesta.join(" ") ?? ""
+    expect(prueba(neutras)).toContain("Todavía no se cobra")
+    expect(neutras.map(textoVisible).join(" ")).not.toContain("Pagar con tarjeta")
+    expect(prueba(conCobro)).not.toContain("Todavía no se cobra")
+    expect(prueba(conCobro)).toContain('activa tu plan en "Activar mi plan"')
+    expect(prueba(conCobro)).toContain("modo solo lectura")
   })
 
   it("PREGUNTAS_FRECUENTES son esas mismas", () => {
@@ -354,8 +376,12 @@ describe("lo que no corresponde a la clínica dental", () => {
   })
 
   it("en el catálogo, la clínica ve todo menos lo que declara sinClinica", () => {
-    expect(idsDe(preguntasDelRubro("odontologia"))).toEqual(
+    expect(idsDe(preguntasDelRubro("odontologia", CATALOGO, true))).toEqual(
       CATALOGO.filter((pregunta) => !pregunta.sinClinica).map((pregunta) => pregunta.id),
+    )
+    // Con el cobro apagado, tampoco lo que sólo vale con él.
+    expect(idsDe(preguntasDelRubro("odontologia"))).toEqual(
+      CATALOGO.filter((pregunta) => !pregunta.sinClinica && !pregunta.soloConCobro).map((pregunta) => pregunta.id),
     )
   })
 
@@ -1200,7 +1226,7 @@ const PREGUNTAS_DE_SIEMPRE: readonly PreguntaFrecuente[] = [
     area: "cuenta-y-plan",
     pregunta: "Tengo un código, ¿dónde lo uso?",
     respuesta: [
-      'En "Activar mi plan", toca "¿Tienes algún código?", escríbelo y toca "Canjear". No importan las mayúsculas. Cada código sirve una sola vez y se puede canjear durante 7 días desde que te lo dieron.',
+      'En "Activar mi plan", toca "¿Tienes algún código?", escríbelo y toca "Canjear". No importan las mayúsculas. Cada código sirve una sola vez y se puede canjear hasta el día que dice el mensaje con que te lo mandaron (hasta el final de ese día).',
       'Solo la dueña lo puede canjear, y cada negocio canjea un solo código. Si tu negocio tiene varias sedes, primero pasa a Equipo desde Configuración › Plan, eligiendo qué sede queda.',
     ],
     palabrasClave: ["código", "promocional", "canjear", "regalo", "meses gratis", "invitación"],

@@ -89,7 +89,8 @@ anticipación razonable (ver la sección 13).
 - **Prueba gratis de 7 días**, sin tarjeta, contados desde que se crea el
   negocio. Puede extenderse 7 días, una sola vez por negocio, si invitas a otro
   negocio con tu enlace y ese negocio recibe su primera reserva.
-- **Planes** (pesos chilenos, IVA incluido, cobro mensual; no hay plan anual):
+- **Planes** (pesos chilenos, más IVA: al precio se le suma el 19 %; cobro
+  mensual; no hay plan anual):
 
   | Plan | Precio | Qué incluye |
   |---|---|---|
@@ -99,21 +100,34 @@ anticipación razonable (ver la sección 13).
   Los dos planes traen las mismas funciones de agenda, reservas, clientes,
   comisiones y reportes.
 
-- **Hoy Eli no cobra.** Todavía no hay un medio de pago conectado: puedes usar
+- **Cuándo empieza el cobro.** El plan se paga con tarjeta a través de Mercado
+  Pago, y el cobro empieza en la fecha que Eli fije. Hasta esa fecha puedes usar
   Eli sin pagar, también después de los 7 días de prueba. **Te avisaremos por
   correo y en el panel, con al menos [[DÍAS DE AVISO ANTES DE COBRAR]] días de
-  anticipación, antes de empezar a cobrar.** No se te cobrará nada sin que antes
-  hayas aceptado expresamente el plan, su precio y el medio de pago. Si en ese
-  momento prefieres no seguir, puedes cerrar tu cuenta sin costo.
+  anticipación, antes de empezar a cobrar.** Los negocios que ya existan ese día
+  tendrán [[DÍAS DE GRACIA INICIAL]] días más para activar su plan. No se te
+  cobrará nada sin que antes hayas aceptado expresamente el plan, su precio y el
+  medio de pago. Si en ese momento prefieres no seguir, puedes cerrar tu cuenta
+  sin costo.
+- **Si no activas un plan.** Una vez empezado el cobro, cuando termina tu prueba,
+  tu plan gratis por código o el período que pagaste sin que tengas un plan
+  activo, el negocio queda en **modo sólo lectura**: puedes entrar y mirar todo,
+  pero no agendar ni registrar cobros. No se borra ningún dato, y al activar el
+  plan vuelve todo. Si un cobro de la tarjeta falla, tienes 7 días para
+  resolverlo antes de quedar en sólo lectura.
 
-  > POR CONFIRMAR: qué pasa con una cuenta cuya prueba terminó y que no activa
-  > un plan cuando el cobro exista. El producto aún no lo define
-  > (`docs/PRODUCTO.md`, sección 10, "Cobro").
+  > POR CONFIRMAR: la redacción del modo sólo lectura y de los 7 días de gracia
+  > del pago fallido con el abogado (`docs/casos-de-uso-cobro.md`, "Códigos y
+  > acceso").
 
-- **Cuando exista el cobro**, estos términos se actualizarán antes para regular
+- **Antes de empezar a cobrar**, estos términos se actualizarán para regular
   la forma de pago, la renovación mensual, cómo cancelar, los cambios de precio
-  y las devoluciones. La regla ya decidida es que los cambios en el número de
-  personas del equipo se cobran desde el mes siguiente, sin cobros a medio mes.
+  y las devoluciones. Hoy el monto mensual se fija con el plan y las personas
+  que eliges al pagar.
+
+  > POR CONFIRMAR: cómo se cobran los cambios en el número de personas del
+  > equipo. La regla pensada era cobrarlos desde el mes siguiente, sin cobros a
+  > medio mes, pero el producto todavía no ajusta el monto de una suscripción.
 - **Cambios de precio.** Un cambio de precio se avisará con al menos
   [[DÍAS DE AVISO DE CAMBIOS]] días de anticipación y no aplicará a un mes ya
   pagado. Si no estás de acuerdo, puedes cerrar la cuenta antes de que rija.
@@ -129,18 +143,18 @@ tiempo (1, 3, 6 o 12 meses, según diga el código). Se rigen por estas reglas:
   negocio. Una vez canjeado, no sirve de nuevo.
 - **Intransferible y sin valor en dinero.** No se puede vender, ni regalar a
   otro negocio una vez canjeado, ni cambiar por dinero o por otro producto.
-- **Plazo para canjearlo.** Cada código se puede canjear hasta 7 días después de
-  que Eli lo crea. Pasado ese plazo, vence y no se puede usar. La fecha límite
-  se informa a quien lo recibe.
+- **Plazo para canjearlo.** Cada código se puede canjear hasta el final del día
+  (hora de Chile) que cae 7 días después de que Eli lo crea. Pasado ese plazo,
+  vence y no se puede usar. La fecha límite se informa a quien lo recibe.
 - **Qué da.** El plan Equipo, con las condiciones de la sección 5, durante la
   duración indicada en el código, contada desde que se canjea.
 - **Sin renovación gratuita.** Cuando termina esa duración, el código no se
   renueva ni se prolonga.
-- **Al terminar.** Si el cobro ya existe, el negocio pasa a pagar el plan
-  mensual con las condiciones vigentes, salvo que antes dé de baja su plan o su
-  cuenta. Eli avisará con anticipación, por correo y en el panel, antes de
-  empezar a cobrar. No se cobra nada sin que el negocio haya aceptado
-  expresamente el plan, su precio y el medio de pago.
+- **Al terminar.** El código no se convierte solo en un plan pagado y no se
+  cobra nada por terminar. Eli avisa por correo antes del fin. Para seguir, el
+  negocio activa un plan de pago, aceptando expresamente el plan, su precio y el
+  medio de pago; si no lo hace y el cobro ya empezó, queda en modo sólo lectura
+  (sección 5, "Si no activas un plan"), sin perder ningún dato.
 - **Anulación.** Eli puede anular un código que todavía no se canjeó, por
   ejemplo si se creó por error o si se está usando de forma abusiva. Un código
   ya canjeado no se anula.

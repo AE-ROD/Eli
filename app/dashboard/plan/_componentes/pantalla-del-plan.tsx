@@ -48,7 +48,10 @@ export function PantallaDelPlan({ datos }: { datos: DatosDelPlan }) {
 
   const vista = bajaDada ? "baja-dada" : vistaDelPlan(datos)
   const { acceso, suscripcion, zona } = datos
+  /** Lo pagado: cuándo se renueva o hasta cuándo sigue tras la baja. */
   const finDelPeriodo = suscripcion?.periodoHasta ?? acceso.hasta
+  /** Hasta cuándo dura lo que tiene sin pagar (prueba, gracia inicial o código): el fin real del acceso. */
+  const finSinPagar = vista === "con-codigo" ? datos.pruebaTerminaEl : acceso.hasta
 
   const canjear = async (codigo: string) => {
     setErrorDelCanje("")
@@ -95,19 +98,19 @@ export function PantallaDelPlan({ datos }: { datos: DatosDelPlan }) {
     <div className="space-y-5">
       {/* El estado en el que está el negocio. */}
       {vista === "sin-acceso" && (
-        <Aviso tono="atencion" titulo={FRASES.sinAcceso.titulo}>
+        <Aviso tono="atencion" titulo={FRASES.sinAcceso.titulo(acceso.vencio)}>
           {FRASES.sinAcceso.detalle}
         </Aviso>
       )}
 
       {vista === "pago-fallido" && (
         <Aviso tono="atencion" titulo={FRASES.pagoFallido.titulo}>
-          {FRASES.pagoFallido.detalle(acceso.diasRestantes ?? 0)}
+          {FRASES.pagoFallido.detalle(suscripcion?.diasDeGracia ?? acceso.diasRestantes ?? 0)}
         </Aviso>
       )}
 
-      {vista === "en-prueba" && finDelPeriodo && (
-        <Aviso tono="info">{FRASES.enPrueba(acceso.diasRestantes ?? 0, fechaLarga(finDelPeriodo, zona))}</Aviso>
+      {vista === "en-prueba" && acceso.hasta && (
+        <Aviso tono="info">{FRASES.enPrueba(acceso.diasRestantes ?? 0, fechaLarga(acceso.hasta, zona))}</Aviso>
       )}
 
       {vista === "sin-cobro" && <Aviso tono="info">{FRASES.sinCobro}</Aviso>}
@@ -175,6 +178,15 @@ export function PantallaDelPlan({ datos }: { datos: DatosDelPlan }) {
                 ? FRASES.conCodigo.boton
                 : vista === "baja-dada"
                   ? FRASES.baja.volver
+                  : undefined
+          }
+          aviso={
+            vista === "pago-fallido"
+              ? FRASES.pagoFallido.otraTarjeta
+              : vista === "baja-dada" && finDelPeriodo
+                ? FRASES.activar.seCobraHoy(fechaLarga(finDelPeriodo, zona))
+                : (vista === "con-codigo" || vista === "en-prueba") && finSinPagar
+                  ? FRASES.activar.seCobraHoy(fechaLarga(finSinPagar, zona))
                   : undefined
           }
         />

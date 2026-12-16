@@ -12,6 +12,9 @@ const mockGetServerSession = vi.fn()
 vi.mock("next-auth", () => ({ getServerSession: (...args: unknown[]) => mockGetServerSession(...args) }))
 vi.mock("@/lib/auth", () => ({ authOptions: {} }))
 
+const mockNegocioSinAcceso = vi.fn(async (_businessId: string) => false)
+vi.mock("@/lib/acceso-servidor", () => ({ negocioSinAcceso: (businessId: string) => mockNegocioSinAcceso(businessId) }))
+
 const base = crearBaseFalsa()
 vi.mock("@/lib/prisma", () => ({
   get prisma() {
@@ -144,6 +147,28 @@ describe("lo que bloquea y lo que avisa", () => {
     )
     expect((await revisar(sesiones.dueña, "m-carla")).cuerpo.citasPorDelante).toBe(0)
     expect((await sacar(sesiones.dueña, "m-carla")).status).toBe(200)
+  })
+
+  it("en modo sólo lectura las horas por delante y las atenciones abiertas NO bloquean: la dueña puede cortarle el acceso sin pagar", async () => {
+    base.reiniciar(
+      datos({
+        appointment: [cita("a-1", "m-carla", MAÑANA)],
+        visit: [{ id: "v-1", businessId: NEGOCIO, status: "por-cobrar" }],
+        visitService: [{ id: "l-1", businessId: NEGOCIO, visitId: "v-1", memberId: "m-carla", name: "Corte", priceCents: 800000 }],
+      })
+    )
+    mockNegocioSinAcceso.mockResolvedValue(true)
+
+    const revision = await revisar(sesiones.dueña, "m-carla")
+    expect(revision.cuerpo).toMatchObject({ citasPorDelante: 1, atencionesAbiertas: 1, motivoParaNoSacar: null, soloLectura: true })
+
+    const { status } = await sacar(sesiones.dueña, "m-carla")
+    expect(status).toBe(200)
+    expect(miembro("m-carla")?.archivadoEn).toEqual(AHORA)
+    expect(mockNegocioSinAcceso).toHaveBeenCalledWith(NEGOCIO)
+    // Su hora queda en la agenda, para moverla o cancelarla al reactivar el plan.
+    expect(base.buscar("appointment", { id: "a-1" })[0]).toMatchObject({ memberId: "m-carla", status: "confirmada" })
+    mockNegocioSinAcceso.mockResolvedValue(false)
   })
 
   it("con una atención abierta en el Tablero no se la saca", async () => {
