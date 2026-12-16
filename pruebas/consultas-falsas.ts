@@ -61,6 +61,9 @@ export type NombreDeModelo =
   | "paqueteDeSesiones"
   | "paqueteDeCliente"
   | "usoDePaquete"
+  // Códigos promocionales y suscripciones (migración `20261216120000_codigos_y_suscripciones`).
+  | "codigoPromocional"
+  | "suscripcion"
 
 /** Las tablas de la base falsa: todos los modelos, cada uno con sus filas. */
 export type TablasCompletas = Record<NombreDeModelo, Registro[]>
@@ -71,7 +74,7 @@ export type TablasCompletas = Record<NombreDeModelo, Registro[]>
  * tienen por qué conocer las nuevas. La base falsa, en cambio, siempre las tiene
  * (`TablasCompletas`).
  */
-type ModeloOpcional = "sede" | "workerInvitation" | "paqueteDeSesiones" | "paqueteDeCliente" | "usoDePaquete"
+type ModeloOpcional = "sede" | "workerInvitation" | "paqueteDeSesiones" | "paqueteDeCliente" | "usoDePaquete" | "codigoPromocional" | "suscripcion"
 export type Tablas = Record<Exclude<NombreDeModelo, ModeloOpcional>, Registro[]> & Partial<Record<ModeloOpcional, Registro[]>>
 
 /** Las filas de un modelo; vacías si una `Tablas` armada a mano no lo trae. */
@@ -101,6 +104,8 @@ export const RELACIONES: Record<NombreDeModelo, Record<string, Relacion>> = {
   user: {},
   business: {
     user: uno("user", "userId"),
+    suscripcion: uno("suscripcion", "id", "businessId"),
+    codigosCanjeados: muchos("codigoPromocional", "canjeadoPorId"),
     // Las que lee la mini página pública (`leerPaginaDelNegocio`).
     members: muchos("businessMember", "businessId"),
     services: muchos("service", "businessId"),
@@ -324,6 +329,8 @@ export const RELACIONES: Record<NombreDeModelo, Record<string, Relacion>> = {
     lineaDeVenta: uno("visitService", "lineaDeVentaId"),
     usos: muchos("usoDePaquete", "paqueteId"),
   },
+  codigoPromocional: { canjeadoPor: uno("business", "canjeadoPorId") },
+  suscripcion: { business: uno("business", "businessId") },
   usoDePaquete: {
     business: uno("business", "businessId"),
     paquete: uno("paqueteDeCliente", "paqueteId"),

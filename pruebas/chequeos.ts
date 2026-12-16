@@ -70,6 +70,8 @@ export const TABLAS_SQL: Record<NombreDeModelo, string> = {
   paqueteDeSesiones: "paquetes",
   paqueteDeCliente: "paquetes_de_clientes",
   usoDePaquete: "usos_de_paquete",
+  codigoPromocional: "codigos_promocionales",
+  suscripcion: "suscripciones",
 }
 
 // ─── Lógica de tres valores, como SQL ────────────────────────────────────────
@@ -252,6 +254,17 @@ export const CHEQUEOS: Partial<Record<NombreDeModelo, Chequeo[]>> = {
     chequeo("paquetes_sesiones_check", (f) => ENTRE(f.sesiones, 2, 50)),
     chequeo("paquetes_priceCents_check", (f) => Y(MAYOR(f.priceCents, 0), MAYOR_O_IGUAL(TOPE, f.priceCents))),
     chequeo("paquetes_vigenciaMeses_check", (f) => O(esNulo(f.vigenciaMeses), ENTRE(f.vigenciaMeses, 1, 36))),
+  ],
+  codigoPromocional: [
+    chequeo("codigos_promocionales_plan_check", (f) => EN(f.plan, ["equipo"])),
+    chequeo("codigos_promocionales_meses_check", (f) => EN(f.meses, [1, 3, 6, 12])),
+    chequeo("codigos_promocionales_excluyentes_check", (f) => NO(Y(NO(esNulo(f.canjeadoEn)), NO(esNulo(f.anuladoEn))))),
+  ],
+  suscripcion: [
+    chequeo("suscripciones_estado_check", (f) => EN(f.estado, ["activa", "pago-fallido", "cancelada"])),
+    chequeo("suscripciones_plan_check", (f) => EN(f.plan, ["independiente", "equipo"])),
+    chequeo("suscripciones_personas_check", (f) => ENTRE(f.personas, 1, 200)),
+    chequeo("suscripciones_proveedor_check", (f) => EN(f.proveedor, ["mercadopago"])),
   ],
   paqueteDeCliente: [
     chequeo("paquetes_de_clientes_sesiones_check", (f) => ENTRE(f.sesiones, 2, 50)),

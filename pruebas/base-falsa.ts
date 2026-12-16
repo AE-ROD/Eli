@@ -349,6 +349,15 @@ const POR_DEFECTO: Record<NombreDeModelo, () => Registro> = {
     createdAt: new Date(),
   }),
   usoDePaquete: () => ({ createdAt: new Date() }),
+  codigoPromocional: () => ({
+    plan: "equipo",
+    createdAt: new Date(),
+    canjeadoPorId: null,
+    canjeadoEn: null,
+    anuladoEn: null,
+    anuladoPorEmail: null,
+  }),
+  suscripcion: () => ({ proveedorSuscripcionId: null, periodoHasta: null, canceladaEn: null, createdAt: new Date(), updatedAt: new Date() }),
   workerInvitation: () => ({ role: "worker", acceptedAt: null, createdAt: new Date() }),
 }
 
@@ -416,6 +425,8 @@ const UNICOS: Partial<Record<NombreDeModelo, Unico[]>> = {
   sede: [{ campos: ["businessId", "nombre"] }],
   paqueteDeCliente: [{ campos: ["lineaDeVentaId"] }],
   usoDePaquete: [{ campos: ["lineaId"] }],
+  codigoPromocional: [{ campos: ["codigo"] }],
+  suscripcion: [{ campos: ["businessId"] }, { campos: ["proveedorSuscripcionId"] }],
   workerInvitation: [{ campos: ["tokenHash"] }],
 }
 
@@ -488,6 +499,8 @@ const ACCIONES: Partial<Record<NombreDeModelo, [NombreDeModelo, string, Regla][]
     ["paqueteDeSesiones", "businessId", "cascade"], // paquetes_businessId_fkey
     ["paqueteDeCliente", "businessId", "cascade"], // paquetes_de_clientes_businessId_fkey
     ["usoDePaquete", "businessId", "cascade"], // usos_de_paquete_businessId_fkey
+    ["suscripcion", "businessId", "cascade"], // suscripciones_businessId_fkey
+    ["codigoPromocional", "canjeadoPorId", "set null"], // codigos_promocionales_canjeadoPorId_fkey
   ],
   businessMember: [
     ["workSchedule", "memberId", "cascade"], // horarios_laborales_memberId_fkey
@@ -725,6 +738,8 @@ function tablasVacias(): TablasCompletas {
     paqueteDeSesiones: [],
     paqueteDeCliente: [],
     usoDePaquete: [],
+    codigoPromocional: [],
+    suscripcion: [],
   }
 }
 
@@ -1714,6 +1729,8 @@ export function crearBaseFalsa() {
     paqueteDeSesiones: delegado("paqueteDeSesiones"),
     paqueteDeCliente: delegado("paqueteDeCliente"),
     usoDePaquete: delegado("usoDePaquete"),
+    codigoPromocional: delegado("codigoPromocional"),
+    suscripcion: delegado("suscripcion"),
   }
 
   // ─── Consultas crudas ────────────────────────────────────────────────────
