@@ -231,20 +231,20 @@ describe("GET /api/cron/recordatorios", () => {
       expect(await res.json()).toMatchObject({ total: 1, enviados: 1, fallidos: 0, omitidas: 1 })
       expect(mockEnviarRecordatorio).toHaveBeenCalledTimes(1)
       expect(prismaMock.appointment.updateMany).toHaveBeenCalledTimes(1)
-      expect(prismaMock.appointment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "cita-1", reminderSentAt: null } }))
+      expect(prismaMock.appointment.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "cita-1", reminderSentAt: null, startTime: citaDeMañana.startTime } }))
       // Se registra sólo el id: ni el correo ni el nombre del cliente.
       expect(espia).toHaveBeenCalledWith(expect.stringContaining("omitido"), { citaId: "cruzada" })
       espia.mockRestore()
     })
 
-    it("marca reminderSentAt antes de enviar, y sólo si seguía vacío", async () => {
+    it("marca reminderSentAt antes de enviar, y sólo si seguía vacío y con la misma hora", async () => {
       const { GET } = await import("./route")
 
       await GET(autorizada())
 
       expect(prismaMock.appointment.updateMany).toHaveBeenCalledTimes(1)
       expect(prismaMock.appointment.updateMany).toHaveBeenCalledWith({
-        where: { id: "cita-1", reminderSentAt: null },
+        where: { id: "cita-1", reminderSentAt: null, startTime: citaDeMañana.startTime },
         data: { reminderSentAt: AHORA },
       })
       expect(prismaMock.appointment.updateMany.mock.invocationCallOrder[0]).toBeLessThan(

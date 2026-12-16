@@ -72,6 +72,7 @@ export const TABLAS_SQL: Record<NombreDeModelo, string> = {
   usoDePaquete: "usos_de_paquete",
   codigoPromocional: "codigos_promocionales",
   suscripcion: "suscripciones",
+  bajaDeWhatsapp: "bajas_de_whatsapp",
 }
 
 // ─── Lógica de tres valores, como SQL ────────────────────────────────────────
@@ -266,6 +267,8 @@ export const CHEQUEOS: Partial<Record<NombreDeModelo, Chequeo[]>> = {
     chequeo("suscripciones_personas_check", (f) => ENTRE(f.personas, 1, 200)),
     chequeo("suscripciones_proveedor_check", (f) => EN(f.proveedor, ["mercadopago"])),
   ],
+  // `20261216130000_bajas_de_whatsapp`: el número en E.164, sin espacios ni guiones.
+  bajaDeWhatsapp: [chequeo("bajas_de_whatsapp_telefono_check", (f) => CALZA(f.telefono, TELEFONO_E164))],
   paqueteDeCliente: [
     chequeo("paquetes_de_clientes_sesiones_check", (f) => ENTRE(f.sesiones, 2, 50)),
     chequeo("paquetes_de_clientes_montos_check", (f) => Y(MAYOR(f.priceCents, 0), MAYOR(f.valorPorSesionCents, 0))),

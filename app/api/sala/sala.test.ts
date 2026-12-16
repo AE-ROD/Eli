@@ -316,6 +316,24 @@ describe("GET /api/sala/publica/[slug]/[token]: el enlace del televisor", () => 
     expect(texto).not.toMatch(/m-carla|v-ana|cita-|"id"/)
   })
 
+  it('el título libre de una cita nunca sale por el enlace público: sin servicio del catálogo se lee "Atención"', async () => {
+    const TITULO = "Ojo: debe $50.000, llamar al +56 9 1234"
+    const datos = escenario()
+    base.reiniciar({
+      ...datos,
+      appointment: [
+        ...datos.appointment,
+        { id: "cita-con-nota", businessId: NEGOCIO, customerId: "c-maria", memberId: "m-pedro", title: TITULO, status: "pendiente", startTime: hoy("15:20"), endTime: hoy("15:50") },
+      ],
+    })
+    const { status, cuerpo } = await leerPublica("salon-uno", TOKEN)
+    expect(status).toBe(200)
+    const texto = JSON.stringify(cuerpo)
+    for (const parte of [TITULO, "Ojo", "debe", "$50", "50.000", "llamar", "+56", "1234"]) expect(texto).not.toContain(parte)
+    const pedro = cuerpo.columnas.find((columna: { nombre: string }) => columna.nombre === "Pedro")
+    expect(pedro.cola.map((tarjeta: { servicio: string }) => tarjeta.servicio)).toContain("Atención")
+  })
+
   it("un token inventado, vacío, con forma rara o de otro largo: 404", async () => {
     for (const token of ["C".repeat(43), "corto", "A".repeat(42), "A".repeat(44), "A".repeat(42) + "!", "%00"]) {
       expect((await leerPublica("salon-uno", token)).status).toBe(404)

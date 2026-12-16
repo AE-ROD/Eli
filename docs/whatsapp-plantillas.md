@@ -13,14 +13,53 @@ las confirmaciones siguen saliendo por correo, como hasta ahora.
 - Eli usa **un solo número de WhatsApp** para todos los negocios. El nombre del
   negocio va dentro del texto ("te escribimos de Salón X"), y al pie dice
   "Vía Eli. Responde BAJA para no recibir más mensajes."
-- Quien responde **BAJA** (o STOP, NO MÁS, CANCELAR SUSCRIPCIÓN, SALIR) deja de
-  recibir WhatsApp de Eli de todos los negocios, y Eli le contesta una vez:
-  "Listo, no te enviaremos más mensajes por WhatsApp desde Eli."
+- Quien responde **BAJA** deja de recibir WhatsApp de Eli de todos los negocios,
+  y Eli le contesta una vez: "Listo, no te enviaremos más mensajes por WhatsApp
+  desde Eli." Se entiende también si viene con otras palabras o emojis, en un
+  mensaje corto (hasta 40 caracteres) que contenga BAJA, STOP, DESUSCRIBIR,
+  DESUSCRIBIRME o NO MÁS ("Baja por favor", "Dar de baja", "BAJA 🙏"; ojo: "no me
+  den de baja" también cuenta como baja, porque ante la duda es lo seguro).
+  También valen, como mensaje entero, CANCELAR SUSCRIPCIÓN y SALIR.
+- La baja es **durable**: el número queda en una lista (`bajas_de_whatsapp`,
+  guardado tal cual, en formato +569...). Aunque esa persona vuelva a reservar
+  con otro nombre o en otro negocio y marque la casilla de WhatsApp, no le llega
+  nada. Sólo sale de la lista si ella misma responde **ALTA** (o START): Eli le
+  contesta una vez "Listo, vuelves a recibir los recordatorios por WhatsApp." El
+  ALTA no marca su consentimiento: le vuelven a llegar mensajes cuando reserve
+  marcando la casilla (o el negocio la marque en su ficha).
 - WhatsApp sólo sale si la dueña del negocio **confirmó su correo** y el negocio
-  **tiene acceso** (está en la prueba o tiene la suscripción al día). Además, un
-  mismo número recibe a lo más **3 mensajes cada 24 horas** (sumando todos los
-  negocios) y toda la plataforma, a lo más **2.000 al día** (se cambian en
-  `lib/whatsapp-cuotas.ts`).
+  **tiene acceso según la misma regla del panel** (`lib/acceso.ts`): en la
+  prueba, con un código canjeado vigente, con la suscripción pagada (o cancelada
+  pero con el período pagado todavía vigente, o con el pago fallido dentro de la
+  gracia), o en la gracia inicial de los negocios que ya existían. Mientras el
+  cobro esté apagado (`COBRO_ACTIVO_DESDE` vacía), todo negocio tiene acceso, así
+  que basta el correo confirmado (la cuota y los topes igual se aplican).
+- Topes: un mismo número recibe a lo más **3 mensajes cada 24 horas** (sumando
+  todos los negocios) y toda la plataforma, a lo más **2.000 al día** (se cambian
+  en `lib/whatsapp-cuotas.ts`). **Riesgo conocido:** el tope de 2.000 es de toda
+  la plataforma, así que unos pocos negocios en prueba que reserven mucho podrían
+  agotarlo y dejar sin WhatsApp a los demás ese día (el correo sale igual). Si
+  pasa, la decisión del dueño es bajar la cuota mensual de los negocios en prueba.
+- Lo que viene de afuera (nombre de la clienta, del negocio, del servicio) se
+  limpia antes de mandarlo: se sacan enlaces, dominios aunque no lleven
+  `https://` (como `pagos-eli.cl`, también en cursiva o negrita, con un guion
+  pegado o con puntos "raros"), direcciones IP, correos y números de teléfono.
+  Si no queda nada, va un texto neutro ("tu local", "atención"). Ojo: una
+  abreviatura pegada a la palabra que sigue ("Sra.Ana", "Dra.Lopez") se lee
+  como un dominio y esa palabra se quita (con un espacio, "Sra. Ana", no).
+- El recordatorio es por cita **y por hora**: si reagendan la cita, la hora nueva
+  recibe su propio recordatorio cuando el cron diario la alcanza a tomar (corre
+  una vez al día y toma las citas de mañana). El texto y los botones siempre
+  llevan la misma hora; si la cita cambia justo mientras se arma el mensaje, no
+  se manda; si se reagenda entre que el cron lee la cita y la marca, no se marca
+  y la próxima corrida la toma con su hora nueva. Si la clienta toca un botón de
+  un mensaje con la hora vieja, Eli le responde "Tu hora cambió, así que este
+  botón ya no sirve. Si tienes dudas, consulta directamente con el local." (no
+  promete un recordatorio, porque puede no llegar: ver abajo).
+- **Pendiente (decisión del dueño):** si la hora nueva es hoy, o mañana y la
+  corrida de hoy ya pasó, el cron ya no la toma: no le llega recordatorio (ni
+  WhatsApp ni correo). Opciones: mandar el recordatorio al reagendar, correr el
+  cron más seguido, o dejarlo así.
 - Se conecta **directo con Meta** (WhatsApp Business Platform, "Cloud API"), sin
   intermediarios.
 - Sólo se escribe a quien **aceptó recibir mensajes por WhatsApp** al reservar o
@@ -199,7 +238,8 @@ apagado y no se rompe nada.
   `WHATSAPP_VERIFY_TOKEN`, o el servicio no se reinició.
 - Los mensajes no llegan y el correo sí: la plantilla no está aprobada, el
   token es el temporal de 24 horas, el cliente no marcó el consentimiento (o
-  respondió BAJA), la dueña del negocio no confirmó su correo, el negocio está
-  sin acceso, o ese número ya recibió 3 mensajes en las últimas 24 horas.
+  respondió BAJA y no ha respondido ALTA), la dueña del negocio no confirmó su
+  correo, el negocio está sin acceso, ese número ya recibió 3 mensajes en las
+  últimas 24 horas, o la plataforma llegó a los 2.000 del día.
 - Los logs de Eli nunca guardan teléfonos ni tokens; sólo códigos como `400` o
   "tiempo agotado".

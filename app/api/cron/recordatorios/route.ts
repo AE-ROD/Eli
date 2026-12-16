@@ -68,9 +68,11 @@ import {
  * WhatsApp prendido, la clienta lo aceptó, tiene celular válido y el negocio
  * tiene cuota este mes, sale la plantilla `recordatorio_de_hora` con "Confirmo"
  * y "No puedo ir". Es aparte y de a mejor esfuerzo: su candado es la fila de
- * `envios_a_clientes`, no `reminderSentAt`, y un fallo de WhatsApp nunca
- * toca el correo ni su marca. Hoy sólo se considera a quien también tiene
- * correo (las candidatas son las que tienen correo).
+ * `envios_a_clientes` (por cita y hora: una cita reagendada recibe el de su
+ * hora nueva), no `reminderSentAt`, y un fallo de WhatsApp nunca toca el
+ * correo ni su marca. La hora del texto y la que firman los botones son la
+ * misma (`inicio`). Hoy sólo se considera a quien también tiene correo (las
+ * candidatas son las que tienen correo).
  */
 
 export const maxDuration = 60
@@ -224,9 +226,12 @@ export async function GET(request: NextRequest) {
         }
         total++
 
-        // El candado: sólo quien la marca la envía.
+        // El candado: sólo quien la marca la envía. Lleva la hora leída en la
+        // página: si la cita se reagendó entre la lectura y la marca, no se marca
+        // (el correo y el WhatsApp saldrían con la hora vieja) y la próxima
+        // corrida la toma con su hora nueva.
         const marcada = await prisma.appointment.updateMany({
-          where: { id: cita.id, reminderSentAt: null },
+          where: { id: cita.id, reminderSentAt: null, startTime: cita.startTime },
           data: { reminderSentAt: ahora },
         })
         if (marcada.count === 0) continue
@@ -273,6 +278,10 @@ export async function GET(request: NextRequest) {
         }
 
         // WhatsApp, aparte: nunca cambia lo que pasa con el correo ni con su marca.
+        // La fecha y la hora del texto salen de `cita.startTime`, y ese mismo
+        // inicio va como `inicio`: si la cita se reagendó desde que se leyó la
+        // página, no se manda (`cita-cambio`) y la próxima corrida la toma con
+        // su hora nueva (reagendar pone `reminderSentAt` en null).
         try {
           const { fecha, hora } = fechaYHoraEnElNegocio(cita.startTime, cita.business.timezone)
           await recordarPorWhatsapp({
@@ -283,6 +292,7 @@ export async function GET(request: NextRequest) {
             servicio: cita.title,
             fecha,
             hora,
+            inicio: cita.startTime,
             ahora,
           })
         } catch (error) {

@@ -61,39 +61,40 @@ function minutosValidos(valor: number | null | undefined): number | null {
 }
 
 /** "Corte y barba", o "Corte y 1 más" si son varios. */
-function nombreDelServicio(nombres: string[], titulo: string | null): string | null {
-  if (nombres.length === 0) return titulo
+function nombreDelServicio(nombres: string[], siNoHay: string | null): string | null {
+  if (nombres.length === 0) return siNoHay
   if (nombres.length === 1) return nombres[0]
   return `${nombres[0]} y ${nombres.length - 1} más`
 }
 
-/** Largo del título de una cita sin servicios del catálogo, en la pantalla. */
-const LARGO_DEL_TITULO = 40
+/**
+ * Lo que se muestra de una cita sin ningún servicio del catálogo. Nunca su
+ * título: en una cita del panel es texto libre y la dueña puede anotar ahí
+ * cualquier cosa ("debe $50.000, llamar al ..."), y esta pantalla puede estar
+ * en un televisor a la vista de todos o abierta con el enlace público.
+ */
+export const SERVICIO_SIN_CATALOGO = "Atención"
 
-/** Lo que se lee de una cita para nombrar su servicio en la pantalla. */
+/** Lo que se lee de una cita para nombrar su servicio en la pantalla. El título no se lee. */
 const SERVICIOS_DE_LA_CITA = {
-  title: true,
   service: { select: { name: true } },
   servicios: { select: { serviceName: true }, orderBy: { orden: "asc" }, take: TOPE_DE_LINEAS },
 } as const
 
 interface CitaConServicios {
-  title: string
   service: { name: string } | null
   servicios: { serviceName: string }[]
 }
 
 /**
- * El servicio de una cita para la pantalla (que puede estar en un televisor a
- * la vista de todos): los nombres de sus servicios del catálogo (las líneas de
- * la cita y, sin ellas, su `serviceId`). Sólo si no tiene ninguno, su título,
- * recortado: en una cita del panel es texto libre.
+ * El servicio de una cita para la pantalla: los nombres de sus servicios del
+ * catálogo (las líneas de la cita y, sin ellas, su `serviceId`). Si no tiene
+ * ninguno, "Atención" (ver `SERVICIO_SIN_CATALOGO`).
  */
-function servicioDeLaCita(cita: CitaConServicios): string | null {
+function servicioDeLaCita(cita: CitaConServicios): string {
   const nombres = cita.servicios.map((linea) => linea.serviceName).filter((nombre) => nombre.trim() !== "")
   if (nombres.length === 0 && cita.service?.name.trim()) nombres.push(cita.service.name)
-  const titulo = Array.from(cita.title.trim().replace(/\s+/g, " ")).slice(0, LARGO_DEL_TITULO).join("").trimEnd()
-  return nombreDelServicio(nombres, titulo || null)
+  return nombreDelServicio(nombres, SERVICIO_SIN_CATALOGO) ?? SERVICIO_SIN_CATALOGO
 }
 
 export interface SalaLeida {

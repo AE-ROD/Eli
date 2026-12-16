@@ -161,12 +161,13 @@ export function puedeConfirmar(cita: { status: string; startTime: Date }, ahora:
  * gestionable, que todavía no empezaron y sin atención viva (si la clienta ya
  * llegó, no hay nada que confirmar).
  */
-function whereDeCitaConfirmable(cita: { id: string; businessId: string }, ahora: Date): Prisma.AppointmentWhereInput {
+function whereDeCitaConfirmable(cita: { id: string; businessId: string }, ahora: Date, inicio?: Date): Prisma.AppointmentWhereInput {
   return {
     id: cita.id,
     businessId: cita.businessId,
     status: { in: [...ESTADOS_GESTIONABLES] },
-    startTime: { gt: ahora },
+    // Con `inicio` (la hora firmada en un botón de WhatsApp), sólo si la cita sigue a esa hora.
+    startTime: inicio ? { gt: ahora, equals: inicio } : { gt: ahora },
     AND: [SIN_ATENCION_VIVA],
   }
 }
@@ -186,19 +187,24 @@ function whereDeCitaConfirmable(cita: { id: string; businessId: string }, ahora:
  * ya verificó token y slug) y la respuesta por WhatsApp (que ya identificó la
  * cita y su negocio): quien llama es responsable de haber resuelto a QUÉ cita
  * pertenece el pedido; acá se re-verifica que sea del `businessId` dado.
+ *
+ * `inicio` (WhatsApp): la hora firmada en el botón. Va en la condición de la
+ * escritura, así que si la cita se reagendó después de leerla no se confirma
+ * la hora nueva (comparar y escribir es un solo paso).
  */
 export async function confirmarHoraDeLaCita(
   db: Pick<Prisma.TransactionClient, "appointment">,
   cita: { id: string; businessId: string },
-  ahora: Date
+  ahora: Date,
+  inicio?: Date
 ): Promise<{ confirmadaEn: Date } | null> {
   await db.appointment.updateMany({
-    where: { ...whereDeCitaConfirmable(cita, ahora), confirmadaPorClienteEn: null },
+    where: { ...whereDeCitaConfirmable(cita, ahora, inicio), confirmadaPorClienteEn: null },
     // Confirmar después de haber dicho "No puedo ir": la última respuesta gana.
     data: { confirmadaPorClienteEn: ahora, avisoNoPuedeIrEn: null },
   })
   const actual = await db.appointment.findFirst({
-    where: whereDeCitaConfirmable(cita, ahora),
+    where: whereDeCitaConfirmable(cita, ahora, inicio),
     select: { confirmadaPorClienteEn: true },
   })
   return actual?.confirmadaPorClienteEn ? { confirmadaEn: actual.confirmadaPorClienteEn } : null
@@ -213,14 +219,17 @@ export async function confirmarHoraDeLaCita(
  * viva (pendiente o confirmada, no empezó, sin atención viva) y es de ese
  * `businessId`. Devuelve `true` únicamente cuando ESTA llamada puso el aviso:
  * es el candado del correo al negocio (se manda una sola vez por aviso).
+ * `inicio`: la hora firmada en el botón, en la condición de la escritura (si la
+ * cita se reagendó entretanto, no se marca nada).
  */
 export async function avisarQueNoPuedeIr(
   db: Pick<Prisma.TransactionClient, "appointment">,
   cita: { id: string; businessId: string },
-  ahora: Date
+  ahora: Date,
+  inicio?: Date
 ): Promise<boolean> {
   const { count } = await db.appointment.updateMany({
-    where: { ...whereDeCitaConfirmable(cita, ahora), avisoNoPuedeIrEn: null },
+    where: { ...whereDeCitaConfirmable(cita, ahora, inicio), avisoNoPuedeIrEn: null },
     data: { avisoNoPuedeIrEn: ahora, confirmadaPorClienteEn: null },
   })
   return count > 0

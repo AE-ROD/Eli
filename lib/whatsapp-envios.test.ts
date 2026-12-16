@@ -69,10 +69,21 @@ function escenario({
   duena = {},
   suscripcion = [],
   clientesExtra = [],
-}: { cliente?: Registro; citas?: Registro[]; envios?: Registro[]; negocio?: Registro; duena?: Registro; suscripcion?: Registro[]; clientesExtra?: Registro[] } = {}) {
+  bajas = [],
+}: {
+  cliente?: Registro
+  citas?: Registro[]
+  envios?: Registro[]
+  negocio?: Registro
+  duena?: Registro
+  suscripcion?: Registro[]
+  clientesExtra?: Registro[]
+  bajas?: Registro[]
+} = {}) {
   const datos = datosBase()
   base.reiniciar({
     ...datos,
+    bajaDeWhatsapp: bajas,
     user: datos.user.map((u) => (u.id === "u-duena" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO, ...duena } : u.id === "u-otro" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO } : u)),
     business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, pruebaTerminaEl: PRUEBA_VIGENTE, ...negocio } : { ...b, pruebaTerminaEl: PRUEBA_VIGENTE })),
     suscripcion,
@@ -97,8 +108,12 @@ const PEDIDO = {
   servicio: "Corte",
   fecha: "2026-10-07",
   hora: "10:00",
+  inicio: INICIO,
   ahora: AHORA,
 }
+
+/** La referencia del candado del recordatorio: la cita y su hora. */
+const REF = (citaId = "cita-1", inicio = INICIO) => `${citaId}@${inicio.getTime()}`
 
 let mockFetch: ReturnType<typeof vi.fn>
 let errores: ReturnType<typeof vi.spyOn>
@@ -202,7 +217,7 @@ describe("recordatorio por WhatsApp", () => {
     expect(leerPayloadDeBoton(noVoy)).toEqual({ accion: "no-voy", citaId: "cita-1", inicioMs: INICIO.getTime() })
 
     expect(enviadosPorWhatsapp()).toEqual([
-      expect.objectContaining({ businessId: NEGOCIO, customerId: "c-lucia", tipo: "recordatorio", canal: "whatsapp", categoria: "servicio", referencia: "cita-1" }),
+      expect.objectContaining({ businessId: NEGOCIO, customerId: "c-lucia", tipo: "recordatorio", canal: "whatsapp", categoria: "servicio", referencia: REF() }),
     ])
   })
 
@@ -353,39 +368,82 @@ describe("H1: sólo manda un negocio con la dueña verificada y con acceso", () 
     expect(await recordarPorWhatsapp(PEDIDO)).toBe("correo-sin-verificar")
   })
 
-  it("negocio con la prueba vencida y sin suscripción: no se manda", async () => {
-    prender()
-    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") } })
-    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
-    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("sin-acceso")
-    expect(mockFetch).not.toHaveBeenCalled()
-    expect(enviadosPorWhatsapp()).toHaveLength(0)
+  describe("con el cobro encendido (COBRO_ACTIVO_DESDE con fecha): la regla del acceso de lib/acceso.ts", () => {
+    beforeEach(() => vi.stubEnv("COBRO_ACTIVO_DESDE", "2026-01-01T00:00:00.000Z"))
+
+    it("negocio con la prueba vencida y sin suscripción: no se manda", async () => {
+      prender()
+      escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") } })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+      expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("sin-acceso")
+      expect(mockFetch).not.toHaveBeenCalled()
+      expect(enviadosPorWhatsapp()).toHaveLength(0)
+    })
+
+    it("la prueba que vence justo ahora ya no vale", async () => {
+      prender()
+      escenario({ negocio: { pruebaTerminaEl: AHORA } })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+    })
+
+    const suscripcion = (extra: Registro) => [{ id: "sus-1", businessId: NEGOCIO, estado: "activa", proveedor: "mercadopago", plan: "equipo", personas: 1, ...extra }]
+
+    it.each([
+      ["activa y pagada", { estado: "activa", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
+      ["activa, en el margen de la renovación", { estado: "activa", periodoHasta: new Date("2026-10-05T00:00:00Z") }],
+      ["cancelada, con lo pagado vigente", { estado: "cancelada", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
+      ["con el pago fallido, dentro de la gracia", { estado: "pago-fallido", periodoHasta: new Date("2026-10-02T00:00:00Z") }],
+    ])("prueba vencida y suscripción %s: sí se manda", async (_caso, extra) => {
+      prender()
+      escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion(extra) })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    })
+
+    it.each([
+      ["activa con el período vencido (y el margen)", { estado: "activa", periodoHasta: new Date("2026-09-01T00:00:00Z") }],
+      ["activa sin período", { estado: "activa", periodoHasta: null }],
+      ["con el pago fallido, fuera de la gracia", { estado: "pago-fallido", periodoHasta: new Date("2026-09-20T00:00:00Z") }],
+      ["cancelada, con lo pagado vencido", { estado: "cancelada", periodoHasta: new Date("2026-10-05T00:00:00Z") }],
+    ])("prueba vencida y suscripción %s: no se manda", async (_caso, extra) => {
+      prender()
+      escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion(extra) })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+
+    it("un código canjeado vigente (corre la prueba): sí se manda", async () => {
+      prender()
+      escenario({ negocio: { pruebaTerminaEl: new Date("2026-12-01T00:00:00Z") } })
+      await base.prisma.codigoPromocional.create({
+        data: { codigo: "ELI-SALON-3M-AAAA", etiqueta: "Salón", meses: 3, venceCanjeEn: AHORA, creadoPorEmail: "admin@eli.test", canjeadoPorId: NEGOCIO, canjeadoEn: AHORA },
+      })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    })
   })
 
-  it("la prueba que vence justo ahora ya no vale", async () => {
+  it("con el cobro APAGADO (COBRO_ACTIVO_DESDE vacía): un negocio con la prueba vencida y el correo verificado sí manda", async () => {
     prender()
-    escenario({ negocio: { pruebaTerminaEl: AHORA } })
-    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
-  })
-
-  const suscripcion = (extra: Registro) => [{ id: "sus-1", businessId: NEGOCIO, estado: "activa", proveedor: "mercadopago", plan: "equipo", personas: 1, ...extra }]
-
-  it("prueba vencida pero con una suscripción activa y pagada: sí se manda", async () => {
-    prender()
-    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion({ periodoHasta: new Date("2026-11-01T00:00:00Z") }) })
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    escenario({ negocio: { pruebaTerminaEl: new Date("2025-01-01T00:00:00Z") } })
     expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    // Los topes y la cuota siguen valiendo.
+    expect(limitador.verificar).toHaveBeenCalledWith("whatsappPorTelefono", expect.any(String))
   })
 
-  it.each([
-    ["activa pero con el período vencido", { estado: "activa", periodoHasta: new Date("2026-10-01T00:00:00Z") }],
-    ["activa sin período", { estado: "activa", periodoHasta: null }],
-    ["con el pago fallido", { estado: "pago-fallido", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
-    ["cancelada", { estado: "cancelada", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
-  ])("prueba vencida y suscripción %s: no se manda", async (_caso, extra) => {
+  it("con el cobro apagado, la dueña sin el correo confirmado sigue sin mandar", async () => {
     prender()
-    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion(extra) })
-    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    escenario({ negocio: { pruebaTerminaEl: new Date("2025-01-01T00:00:00Z") }, duena: { emailVerificadoEn: null } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("correo-sin-verificar")
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("con el cobro apagado, la cuota del plan sigue valiendo", async () => {
+    prender()
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    const lleno = Array.from({ length: 60 }, (_, i) => ({ id: `e${i}`, businessId: NEGOCIO, tipo: "recordatorio", canal: "whatsapp", categoria: "servicio", referencia: `c${i}`, enviadoAt: AHORA }))
+    escenario({ envios: lleno, negocio: { plan: "independiente", pruebaTerminaEl: new Date("2025-01-01T00:00:00Z") } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-cuota")
   })
 })
 
@@ -409,7 +467,7 @@ describe("H1: topes por número (3 cada 24 h, en todos los negocios) y de la pla
     expect(await recordarPorWhatsapp(pedidoDe("cita-3", OTRO_NEGOCIO, "c-otra-casa"))).toBe("enviado")
     expect(await recordarPorWhatsapp(pedidoDe("cita-4", OTRO_NEGOCIO, "c-otra-casa"))).toBe("tope-por-telefono")
     expect(mockFetch).toHaveBeenCalledTimes(3)
-    expect(enviadosPorWhatsapp().map((f) => f.referencia).sort()).toEqual(["cita-1", "cita-2", "cita-3"])
+    expect(enviadosPorWhatsapp().map((f) => f.referencia).sort()).toEqual([REF("cita-1"), REF("cita-2"), REF("cita-3")])
   })
 
   it("la confirmación de la reserva cuenta en el mismo tope", async () => {
@@ -563,5 +621,202 @@ describe("H2: un fallo ambiguo no libera el candado (no se cobra dos veces)", ()
     mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 500 }))
     await recordarPorWhatsapp(PEDIDO)
     expect(await mensajesDelMes(base.prisma as never, NEGOCIO, AHORA)).toBe(1)
+  })
+})
+
+describe("P2: la lista de bajas (quien respondió BAJA) es durable", () => {
+  const BAJA = { id: "baja-1", telefono: TELEFONO, createdAt: new Date("2026-09-15T12:00:00Z") }
+
+  it("un número en la lista no recibe nada, aunque la ficha tenga el consentimiento marcado de nuevo", async () => {
+    prender()
+    escenario({ bajas: [BAJA] })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("pidio-baja")
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("pidio-baja")
+    expect(mockFetch).not.toHaveBeenCalled()
+    // Antes de la cuota y del candado: ni fila ni cupo gastado.
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+    expect(limitador.verificar).not.toHaveBeenCalled()
+  })
+
+  it.each(["+569 1234 5678", "9-1234-5678", "(9) 1234 5678", "56912345678", "912345678", "+56 9 1234 5678"])(
+    "una ficha con el número escrito «%s» también se reconoce",
+    async (phone) => {
+      prender()
+      escenario({ bajas: [BAJA], cliente: { phone } })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("pidio-baja")
+      expect(mockFetch).not.toHaveBeenCalled()
+    }
+  )
+
+  it("vale para todos los negocios: la ficha del otro negocio con ese número tampoco recibe", async () => {
+    prender()
+    escenario({
+      bajas: [BAJA],
+      citas: [{}, { id: "cita-otra", businessId: OTRO_NEGOCIO, customerId: "c-otra-casa", title: "Corte", startTime: INICIO, endTime: new Date(INICIO.getTime() + 3_600_000), status: "pendiente" }],
+    })
+    expect(await recordarPorWhatsapp({ ...PEDIDO, citaId: "cita-otra", businessId: OTRO_NEGOCIO, customerId: "c-otra-casa" })).toBe("pidio-baja")
+  })
+
+  it("otro número no se ve afectado", async () => {
+    prender()
+    escenario({ bajas: [{ id: "baja-2", telefono: "+56987654321" }] })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+  })
+
+  it("después del ALTA (la fila se borra) vuelve a recibir", async () => {
+    prender()
+    escenario({ bajas: [BAJA] })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("pidio-baja")
+    await base.prisma.bajaDeWhatsapp.deleteMany({ where: { telefono: TELEFONO } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("si la base no responde al mirar la lista, no se manda (falla cerrado)", async () => {
+    prender()
+    base.prisma.bajaDeWhatsapp.findUnique.mockRejectedValueOnce(new Error("base caída"))
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("fallido")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+  })
+
+  it("la base exige el formato E.164 y un número una sola vez", async () => {
+    await expect(base.prisma.bajaDeWhatsapp.create({ data: { telefono: "+56 9 1234 5678" } })).rejects.toThrow(/bajas_de_whatsapp_telefono_check/)
+    await base.prisma.bajaDeWhatsapp.create({ data: { telefono: TELEFONO } })
+    await expect(base.prisma.bajaDeWhatsapp.create({ data: { telefono: TELEFONO } })).rejects.toThrow()
+  })
+})
+
+describe("P4: la hora del texto y la del botón son la misma", () => {
+  const OTRA_HORA = new Date(INICIO.getTime() + 2 * 3_600_000)
+
+  it("los botones se firman con el inicio con que se armó el texto", async () => {
+    prender()
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    const [confirmo] = cuerpoDelEnvio().template.components.slice(1).map((c: { parameters: { payload: string }[] }) => c.parameters[0].payload)
+    expect(leerPayloadDeBoton(confirmo)?.inicioMs).toBe(PEDIDO.inicio.getTime())
+  })
+
+  it("si la cita ya no empieza a la hora del texto (se reagendó), no se manda: cita-cambio, sin fila ni cupo gastado", async () => {
+    prender()
+    escenario({ citas: [{ startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) }] })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("cita-cambio")
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("cita-cambio")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+    expect(limitador.verificar).not.toHaveBeenCalled()
+  })
+
+  it("si se reagenda con el candado ya tomado (justo antes de pedirlo a Meta): no sale y libera la fila", async () => {
+    prender()
+    // La primera lectura ve la hora del texto; antes de la segunda (ya con el candado), la cita se mueve.
+    const original = base.prisma.appointment.findFirst.getMockImplementation()!
+    let lecturas = 0
+    base.prisma.appointment.findFirst.mockImplementation(async (args?: Parameters<typeof original>[0]) => {
+      lecturas++
+      if (lecturas === 2) await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) } })
+      return original(args)
+    })
+    try {
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("cita-cambio")
+    } finally {
+      base.prisma.appointment.findFirst.mockImplementation(original)
+    }
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+    expect(limitador.verificar).not.toHaveBeenCalled()
+  })
+
+  it("la confirmación de una reserva cuya cita ya no existe en el negocio no sale", async () => {
+    prender()
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, citaId: "cita-de-nadie", token: "t" })).toBe("cita-no-vigente")
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("un inicio que no es una fecha no manda nada", async () => {
+    prender()
+    expect(await recordarPorWhatsapp({ ...PEDIDO, inicio: new Date("nada") })).toBe("omitido")
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("P5: una cita reagendada recibe el recordatorio de su hora nueva", () => {
+  const OTRA_HORA = new Date(INICIO.getTime() + 2 * 3_600_000)
+
+  it("el candado del recordatorio es la cita Y su hora: tras reagendar sale otro, con los botones de la hora nueva", async () => {
+    prender()
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("ya-enviado")
+
+    await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) } })
+    expect(await recordarPorWhatsapp({ ...PEDIDO, hora: "12:00", inicio: OTRA_HORA })).toBe("enviado")
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    const segundo = JSON.parse(mockFetch.mock.calls[1][1].body)
+    expect(segundo.template.components[0].parameters[4].text).toBe("12:00")
+    expect(leerPayloadDeBoton(segundo.template.components[1].parameters[0].payload)?.inicioMs).toBe(OTRA_HORA.getTime())
+    expect(enviadosPorWhatsapp().map((f) => f.referencia).sort()).toEqual([REF("cita-1", INICIO), REF("cita-1", OTRA_HORA)].sort())
+
+    // Y no se repite el de la hora nueva.
+    expect(await recordarPorWhatsapp({ ...PEDIDO, hora: "12:00", inicio: OTRA_HORA })).toBe("ya-enviado")
+  })
+
+  it("el recordatorio de la hora nueva pasa por los topes de siempre (3 por número en 24 h)", async () => {
+    prender()
+    limitador.usados.set(`whatsappPorTelefono|${(await import("./whatsapp-topes")).claveDelTelefono(TELEFONO, "app-secret")}`, 3)
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("tope-por-telefono")
+  })
+
+  it("la confirmación de la reserva sigue siendo una por cita (su referencia es el id)", async () => {
+    prender()
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("enviado")
+    expect(enviadosPorWhatsapp().map((f) => f.referencia)).toEqual(["cita-1"])
+  })
+
+  describe("transición: los recordatorios que salieron con la referencia vieja (sólo el id de la cita)", () => {
+    const VIEJA = (extra: Registro = {}) => ({
+      id: "vieja",
+      businessId: NEGOCIO,
+      customerId: "c-lucia",
+      tipo: "recordatorio",
+      canal: "whatsapp",
+      categoria: "servicio",
+      referencia: "cita-1",
+      enviadoAt: new Date("2026-10-06T13:00:00.000Z"),
+      ...extra,
+    })
+
+    it("si el de esta hora ya salió con la referencia vieja, un reintento del cron no lo repite", async () => {
+      prender()
+      escenario({ envios: [VIEJA()] })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("ya-enviado")
+      expect(mockFetch).not.toHaveBeenCalled()
+      expect(enviadosPorWhatsapp().map((f) => f.referencia)).toEqual(["cita-1"])
+    })
+
+    it("una fila vieja de otra hora (la cita se reagendó a más de dos días de ese envío) no frena el recordatorio nuevo", async () => {
+      prender()
+      const DOS_DIAS_DESPUES = new Date(INICIO.getTime() + 2 * 24 * 3_600_000)
+      escenario({ envios: [VIEJA({ enviadoAt: new Date("2026-10-05T13:00:00.000Z") })], citas: [{ startTime: DOS_DIAS_DESPUES, endTime: new Date(DOS_DIAS_DESPUES.getTime() + 3_600_000) }] })
+      expect(await recordarPorWhatsapp({ ...PEDIDO, fecha: "2026-10-09", inicio: DOS_DIAS_DESPUES, ahora: new Date("2026-10-08T13:00:00.000Z") })).toBe("enviado")
+      expect(enviadosPorWhatsapp().map((f) => f.referencia).sort()).toEqual(["cita-1", REF("cita-1", DOS_DIAS_DESPUES)].sort())
+    })
+
+    it("sólo cuenta la fila vieja de esta cita, de este negocio y de WhatsApp", async () => {
+      prender()
+      escenario({
+        envios: [
+          VIEJA({ id: "otra-cita", referencia: "cita-2" }),
+          VIEJA({ id: "otro-negocio", businessId: OTRO_NEGOCIO, customerId: null }),
+          VIEJA({ id: "confirmacion", tipo: "confirmacion-de-reserva" }),
+        ],
+      })
+      expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    })
+  })
+
+  it("las referencias caben en el largo del candado", async () => {
+    const { referenciaDelEnvio } = await import("./whatsapp-envios")
+    expect(referenciaDelEnvio("recordatorio", "c".repeat(30), INICIO)).toBe(`${"c".repeat(30)}@${INICIO.getTime()}`)
+    expect(referenciaDelEnvio("confirmacion-de-reserva", "cita-1", INICIO)).toBe("cita-1")
   })
 })

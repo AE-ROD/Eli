@@ -140,12 +140,25 @@ describe("el servicio de una cita en la pantalla: los nombres del catálogo, no 
     expect(await serviciosEnLaCola()).toEqual(["Peinado"])
   })
 
-  it("sin ningún servicio del catálogo, el título recortado a 40 caracteres", async () => {
+  it('sin ningún servicio del catálogo, "Atención": el título libre no se muestra nunca, ni recortado', async () => {
     escenarioDeSala({ citas: [{ id: "cita-1", title: TITULO_LIBRE }] })
-    const [servicio] = await serviciosEnLaCola()
-    expect(servicio).toBe(TITULO_LIBRE.slice(0, 40).trimEnd())
-    expect(servicio!.length).toBeLessThanOrEqual(40)
-    expect(servicio).not.toContain("5678")
+    expect(await serviciosEnLaCola()).toEqual(["Atención"])
+  })
+
+  it('quien ya llegó con una cita sin servicios del catálogo: también "Atención", nunca el título', async () => {
+    escenarioDeSala({
+      citas: [{ id: "cita-1", title: TITULO_LIBRE, startTime: hoy("11:45"), endTime: hoy("12:30") }],
+      atenciones: [{ id: "v-1", businessId: NEGOCIO, customerId: "c-maria", customerName: "María González", status: "en-espera", arrivedAt: hoy("11:40"), appointmentId: "cita-1", esperaConId: "m-carla" }],
+    })
+    expect(await serviciosEnLaCola()).toEqual(["Atención"])
+  })
+
+  it("el título ni siquiera se lee de la base", async () => {
+    escenarioDeSala({ citas: [{ id: "cita-1", title: TITULO_LIBRE }] })
+    const { leerSala } = await import("./sala-de-espera-servidor")
+    expect(JSON.stringify(await leerSala(NEGOCIO, AHORA))).not.toContain("Ojo")
+    const selecciones = JSON.stringify(base.prisma.appointment.findMany.mock.calls) + JSON.stringify(base.prisma.visit.findMany.mock.calls)
+    expect(selecciones).not.toContain('"title"')
   })
 
   it("quien ya llegó sin líneas en su atención: los servicios de su cita, no el título", async () => {

@@ -272,7 +272,8 @@ describe('"No puedo ir"', () => {
     expect(cuerpo.text.body).toContain("Entendido, avisamos al local")
     expect(cuerpo.text.body).toContain("https://eliagenda.com/reservar/salon-uno")
     expect(cuerpo.text.body).toContain("https://wa.me/56987654321")
-    expect(filasDeWhatsapp()).toEqual([expect.objectContaining({ tipo: "recordatorio", referencia: "cita-1:no-voy", categoria: "servicio", customerId: "c-lucia" })])
+    // Por cita Y hora (la firmada): si la cita se reagenda, la respuesta a un "No puedo ir" de la hora nueva también sale.
+    expect(filasDeWhatsapp()).toEqual([expect.objectContaining({ tipo: "recordatorio", referencia: `cita-1@${INICIO.getTime()}:no-voy`, categoria: "servicio", customerId: "c-lucia" })])
   })
 
   it("idempotente: si Meta reenvía el aviso, no se responde dos veces", async () => {
@@ -427,23 +428,82 @@ describe("privacidad", () => {
 
 describe("la hora firmada en el botón (la cita se reagendó después del mensaje)", () => {
   const OTRA_HORA = new Date(INICIO.getTime() + 2 * 3_600_000)
+  // Un solo texto, que no promete un recordatorio (el cron puede no alcanzar la hora nueva).
+  const NUEVA = "Tu hora cambió, así que este botón ya no sirve. Si tienes dudas, consulta directamente con el local."
+  const DE_ANTES = NUEVA
+  const textoRespondido = () => JSON.parse(mockFetch.mock.calls[0][1].body)
 
-  it('"Confirmo" de un mensaje viejo no confirma la hora nueva: responde que la hora cambió', async () => {
+  it('"Confirmo" de un mensaje viejo no confirma la hora nueva: responde que la hora cambió, sin prometer un recordatorio', async () => {
     escenario({ startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) })
     expect((await post(avisoDeBoton(payloadDeBoton("confirmo", "cita-1", INICIO)!))).status).toBe(200)
     expect(cita().confirmadaPorClienteEn).toBeNull()
     expect(mockFetch).toHaveBeenCalledTimes(1)
-    const cuerpo = JSON.parse(mockFetch.mock.calls[0][1].body)
-    expect(cuerpo).toMatchObject({ type: "text", to: DE, text: { body: "Tu hora cambió. Revisa el último mensaje que te enviamos." } })
+    expect(textoRespondido()).toMatchObject({ type: "text", to: DE, text: { body: NUEVA } })
   })
 
-  it('"No puedo ir" de un mensaje viejo no marca ni avisa nada: responde que la hora cambió', async () => {
+  it('"No puedo ir" de un mensaje viejo no marca ni avisa nada: responde que la hora cambió, sin prometer un recordatorio', async () => {
     escenario({ startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) })
     await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-1", INICIO)!))
     expect(cita().avisoNoPuedeIrEn).toBeNull()
     expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
     expect(filasDeWhatsapp()).toHaveLength(0)
-    expect(JSON.parse(mockFetch.mock.calls[0][1].body).text.body).toBe("Tu hora cambió. Revisa el último mensaje que te enviamos.")
+    expect(textoRespondido().text.body).toBe(NUEVA)
+  })
+
+  it.each([
+    ["cancelada", { status: "cancelada", startTime: OTRA_HORA }],
+    ["que ya pasó", { startTime: YA_EMPEZO }],
+    ["completada", { status: "completada", startTime: OTRA_HORA }],
+  ])("si la cita (que cambió de hora) está %s: la respuesta de siempre, sin prometer un recordatorio", async (_caso, extra) => {
+    for (const accion of ["confirmo", "no-voy"] as const) {
+      mockFetch.mockClear()
+      escenario(extra)
+      await post(avisoDeBoton(payloadDeBoton(accion, "cita-1", INICIO)!))
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      expect(textoRespondido().text.body).toBe(DE_ANTES)
+      expect(cita()).toMatchObject({ confirmadaPorClienteEn: null, avisoNoPuedeIrEn: null })
+    }
+  })
+
+  /** La cita se lee a la hora firmada y, justo después de leerla (antes de escribir), alguien la reagenda. */
+  function reagendarJustoDespuesDeLeer() {
+    const original = base.prisma.appointment.findUnique.getMockImplementation()!
+    base.prisma.appointment.findUnique.mockImplementationOnce(async (args?: Parameters<typeof original>[0]) => {
+      const leida = await original(args!)
+      await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000) } })
+      return leida
+    })
+  }
+
+  it('carrera: si la cita se reagenda entre la lectura y la escritura, "Confirmo" no confirma la hora nueva', async () => {
+    reagendarJustoDespuesDeLeer()
+    expect((await post(avisoDeBoton(payloadDeBoton("confirmo", "cita-1", INICIO)!))).status).toBe(200)
+    expect(cita()).toMatchObject({ startTime: OTRA_HORA, confirmadaPorClienteEn: null })
+  })
+
+  it('carrera: si la cita se reagenda entre la lectura y la escritura, "No puedo ir" no marca, no avisa al local ni le dice que se avisó', async () => {
+    reagendarJustoDespuesDeLeer()
+    expect((await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-1", INICIO)!))).status).toBe(200)
+    expect(cita()).toMatchObject({ startTime: OTRA_HORA, avisoNoPuedeIrEn: null })
+    expect(correos.avisoNoPuedeIr).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(filasDeWhatsapp()).toHaveLength(0)
+  })
+
+  it("sin carrera, la misma secuencia sí confirma (la condición es la hora firmada, no otra cosa)", async () => {
+    await post(avisoDeBoton(payloadDeBoton("confirmo", "cita-1", INICIO)!))
+    expect(cita().confirmadaPorClienteEn).toEqual(AHORA)
+  })
+
+  it('tras reagendar, "No puedo ir" del recordatorio de la hora nueva sí recibe su respuesta (aunque ya hubiera respondido por la hora vieja)', async () => {
+    await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-1", INICIO)!))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    // Reagendar borra el aviso (lo hace la gestión de la cita); acá se simula.
+    await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: OTRA_HORA, endTime: new Date(OTRA_HORA.getTime() + 3_600_000), avisoNoPuedeIrEn: null } })
+    await post(avisoDeBoton(payloadDeBoton("no-voy", "cita-1", OTRA_HORA)!))
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body).text.body).toContain("Entendido, avisamos al local")
+    expect(filasDeWhatsapp().map((f) => f.referencia).sort()).toEqual([`cita-1@${INICIO.getTime()}:no-voy`, `cita-1@${OTRA_HORA.getTime()}:no-voy`].sort())
   })
 
   it("el botón del mensaje con la hora nueva sí confirma", async () => {
@@ -511,7 +571,10 @@ describe('baja por WhatsApp: responder "BAJA"', () => {
     expect(consentimiento("c-lucia")).toBeNull()
   })
 
-  it.each(["baja", "  Baja  ", "Baja.", "STOP", "Stop!", "No más", "NO MAS", "no  mas", "Cancelar suscripción", "CANCELAR SUSCRIPCION", "salir", "¡Salir!"])(
+  it.each([
+    "baja", "  Baja  ", "Baja.", "BAJA 🙏", "Baja por favor", "Dar de baja", "quiero darme de baja", "no me den de baja", "baja el precio?", "BAJA BAJA",
+    "STOP", "Stop!", "No más", "NO MAS", "no  mas", "DESUSCRIBIRME", "Cancelar suscripción", "CANCELAR SUSCRIPCION", "salir", "¡Salir!",
+  ])(
     "«%s» también es un pedido de baja",
     async (texto) => {
       await post(avisoDeTexto(texto))
@@ -520,10 +583,11 @@ describe('baja por WhatsApp: responder "BAJA"', () => {
     }
   )
 
-  it.each(["Hola", "baja el precio?", "quiero darme de baja", "no", "Confirmo", "BAJA BAJA", ""])("«%s» se ignora: nada cambia y no se responde", async (texto) => {
+  it.each(["Hola", "no", "Confirmo", "BAJAR", "", "Hola, ¿mañana baja el precio del corte de pelo?"])("«%s» se ignora: nada cambia y no se responde", async (texto) => {
     expect((await post(avisoDeTexto(texto))).status).toBe(200)
     expect(consentimiento("c-lucia")).toEqual(FECHA_DEL_CONSENTIMIENTO)
     expect(consentimiento("c-lucia-en-dos")).toEqual(FECHA_DEL_CONSENTIMIENTO)
+    expect(base.volcado().bajaDeWhatsapp).toHaveLength(0)
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
@@ -570,9 +634,92 @@ describe('baja por WhatsApp: responder "BAJA"', () => {
       servicio: "Corte",
       fecha: "2026-10-07",
       hora: "10:00",
+      inicio: INICIO,
       ahora: AHORA,
     })
     expect(resultado).toBe("sin-consentimiento")
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("la baja queda en la lista durable, con el número en E.164, una sola vez", async () => {
+    await post(avisoDeTexto("BAJA"))
+    await post(avisoDeTexto("STOP"))
+    expect(base.volcado().bajaDeWhatsapp).toEqual([expect.objectContaining({ telefono: TELEFONO })])
+  })
+
+  it("un número sin ninguna ficha también queda en la lista (y se le confirma una vez)", async () => {
+    await post(avisoDeTexto("BAJA", "56955554444"))
+    expect(base.volcado().bajaDeWhatsapp).toEqual([expect.objectContaining({ telefono: "+56955554444" })])
+    expect(textosEnviados().map((e) => e.to)).toEqual(["56955554444"])
+    await post(avisoDeTexto("baja", "56955554444"))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("si la base falla al dar de baja: 200 (Meta no reintenta en bucle) y no se le dice que quedó", async () => {
+    base.prisma.bajaDeWhatsapp.upsert.mockRejectedValueOnce(new Error("base caída"))
+    expect((await post(avisoDeTexto("BAJA"))).status).toBe(200)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('alta por WhatsApp: responder "ALTA" después de la baja', () => {
+  const avisoDeTexto = (texto: string, de = DE) => ({
+    object: "whatsapp_business_account",
+    entry: [{ id: "1", changes: [{ field: "messages", value: { messages: [{ from: de, id: "wamid.A", type: "text", text: { body: texto } }] } }] }],
+  })
+  const textosEnviados = () => mockFetch.mock.calls.map(([, init]) => JSON.parse(init.body))
+  const enLaLista = () => base.volcado().bajaDeWhatsapp.map((fila) => fila.telefono)
+
+  it("saca el número de la lista y responde una vez; no devuelve el consentimiento (se marca al reservar)", async () => {
+    await post(avisoDeTexto("BAJA"))
+    expect(enLaLista()).toEqual([TELEFONO])
+    mockFetch.mockClear()
+
+    expect((await post(avisoDeTexto("ALTA"))).status).toBe(200)
+    expect(enLaLista()).toEqual([])
+    expect(textosEnviados()).toEqual([expect.objectContaining({ type: "text", to: DE, text: expect.objectContaining({ body: "Listo, vuelves a recibir los recordatorios por WhatsApp." }) })])
+    expect(base.buscar("customer", { id: "c-lucia" })[0].whatsappConsentAt).toBeNull()
+
+    // Repetirlo (o que Meta reenvíe) no responde de nuevo.
+    await post(avisoDeTexto("start"))
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["alta", "ALTA 🙏", "Dar de alta", "quiero darme de alta", "START", "Start!"])("«%s» es un pedido de alta", async (texto) => {
+    await post(avisoDeTexto("BAJA"))
+    await post(avisoDeTexto(texto))
+    expect(enLaLista()).toEqual([])
+  })
+
+  it("sin una baja previa no hace nada ni responde", async () => {
+    await post(avisoDeTexto("ALTA"))
+    expect(enLaLista()).toEqual([])
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("sólo saca el número que escribe", async () => {
+    await post(avisoDeTexto("BAJA"))
+    await post(avisoDeTexto("BAJA", "56911112222"))
+    await post(avisoDeTexto("ALTA", "56911112222"))
+    expect(enLaLista()).toEqual([TELEFONO])
+  })
+
+  it("con firma inválida: 401 y el número sigue en la lista", async () => {
+    await post(avisoDeTexto("BAJA"))
+    expect((await post(avisoDeTexto("ALTA"), { firma: `sha256=${"0".repeat(64)}` })).status).toBe(401)
+    expect(enLaLista()).toEqual([TELEFONO])
+  })
+
+  it("un mensaje que pide las dos cosas es baja (lo seguro)", async () => {
+    await post(avisoDeTexto("alta o baja"))
+    expect(enLaLista()).toEqual([TELEFONO])
+  })
+
+  it("después del alta el número ya no cuenta como dado de baja (el envío completo se prueba en lib/whatsapp-envios.test.ts)", async () => {
+    const { numeroDadoDeBaja } = await import("@/lib/whatsapp-baja")
+    await post(avisoDeTexto("BAJA"))
+    expect(await numeroDadoDeBaja(TELEFONO)).toBe(true)
+    await post(avisoDeTexto("ALTA"))
+    expect(await numeroDadoDeBaja(TELEFONO)).toBe(false)
   })
 })

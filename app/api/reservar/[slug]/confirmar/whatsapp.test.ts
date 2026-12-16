@@ -190,8 +190,9 @@ describe("confirmación de la reserva por WhatsApp", () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
-  it("con el negocio sin acceso (prueba vencida, sin suscripción): la reserva y el correo salen, WhatsApp no", async () => {
+  it("con el negocio sin acceso (prueba vencida, sin suscripción, con el cobro encendido): la reserva y el correo salen, WhatsApp no", async () => {
     prender()
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2026-01-01T00:00:00.000Z")
     escenario({ pruebaTerminaEl: new Date("2029-12-01T00:00:00Z") })
     const { status } = await reservar({ telefono: "912345678", whatsappConsentimiento: true })
     await correrTareas()
@@ -211,5 +212,61 @@ describe("confirmación de la reserva por WhatsApp", () => {
     } finally {
       delete (tareas as { push?: unknown }).push
     }
+  })
+})
+
+describe("P2: quien respondió BAJA no recibe más WhatsApp, aunque reserve de nuevo con la casilla marcada", () => {
+  /** El aviso firmado de Meta con un texto, tal como llega al webhook. */
+  async function responderPorWhatsapp(texto: string, de = "56912345678") {
+    const { POST } = await import("@/app/api/whatsapp/webhook/route")
+    const { firmaDeMeta } = await import("@/lib/whatsapp-firma")
+    const cuerpo = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{ id: "1", changes: [{ field: "messages", value: { messages: [{ from: de, id: `wamid.${texto}`, type: "text", text: { body: texto } }] } }] }],
+    })
+    const cabeceras = new Headers({ "x-hub-signature-256": firmaDeMeta(cuerpo, "app-secret") })
+    const respuesta = await POST({ headers: cabeceras, body: cuerpoDePrueba(cuerpo) } as unknown as NextRequest)
+    expect(respuesta.status).toBe(200)
+    mockFetch.mockClear()
+  }
+
+  const OTRA_PERSONA = { nombre: "Marisol", apellido: "Rojas", email: "marisol@correo.test", whatsappConsentimiento: true }
+
+  it("después de BAJA, una reserva nueva con otro nombre y la casilla marcada no manda WhatsApp (la reserva y el correo sí salen)", async () => {
+    prender()
+    await responderPorWhatsapp("BAJA 🙏")
+    const { status } = await reservar({ ...OTRA_PERSONA, telefono: "912345678" })
+    await correrTareas()
+    expect(status).toBe(201)
+    expect(correos.cliente).toHaveBeenCalledTimes(1)
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(filasDeWhatsapp()).toHaveLength(0)
+  })
+
+  it.each(["+56 9 1234 5678", "9-1234-5678", "+569 1234 5678", "(9) 1234 5678"])("tampoco con el número escrito «%s» en la ficha", async (telefono) => {
+    prender()
+    await responderPorWhatsapp("Baja por favor")
+    const { status } = await reservar({ ...OTRA_PERSONA, telefono })
+    await correrTareas()
+    expect(status).toBe(201)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("después de ALTA, la reserva nueva con la casilla marcada vuelve a recibir la confirmación", async () => {
+    prender()
+    await responderPorWhatsapp("BAJA")
+    await responderPorWhatsapp("ALTA")
+    await reservar({ ...OTRA_PERSONA, telefono: "912345678" })
+    await correrTareas()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).to).toBe("56912345678")
+  })
+
+  it("la baja de un número no toca a otro", async () => {
+    prender()
+    await responderPorWhatsapp("BAJA", "56955554444")
+    await reservar({ ...OTRA_PERSONA, telefono: "912345678" })
+    await correrTareas()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 })

@@ -652,6 +652,8 @@ export async function POST(
             servicio: resumen.titulo,
             fecha: datos.fecha,
             hora: datos.hora,
+            // El instante de esa fecha y hora: si la cita se reagenda antes de que salga, no sale con la hora vieja.
+            inicio: startTime,
             token: enlace.token,
             ahora,
           })

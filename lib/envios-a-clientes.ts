@@ -114,8 +114,13 @@ interface PedidoBase {
    * - "te-toca": `${customerId}:${fechaDeLaUltimaVisita}` (una vez por ciclo).
    * - "resena": `${customerId}:${fechaDeLaVisita}` (el tope de 90 días lo mira el trabajo).
    * - "contacto-manual": `${customerId}:${fechaDeHoy}`.
-   * - "recordatorio" y "confirmacion-de-reserva": el id de la cita (una vez por cita y tipo);
-   *   la respuesta a "No puedo ir" usa `${citaId}:no-voy` (`lib/whatsapp-webhook.ts`).
+   * - "confirmacion-de-reserva": el id de la cita (una vez por cita).
+   * - "recordatorio": `${citaId}@${inicioEnMs}` (una vez por cita Y hora: una cita
+   *   reagendada puede recibir el de su hora nueva; `referenciaDelEnvio` en
+   *   `lib/whatsapp-envios.ts`). Hasta diciembre de 2026 era sólo el id de la
+   *   cita: `lib/whatsapp-envios.ts` todavía mira esas filas viejas para no repetir.
+   *   La respuesta a "No puedo ir" usa `${citaId}@${inicioEnMs}:no-voy`
+   *   (`lib/whatsapp-webhook.ts`; `lib/whatsapp-cuotas.ts` no la cuenta en la cuota).
    */
   referencia: string
   customerId?: string | null

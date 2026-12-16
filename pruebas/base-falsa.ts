@@ -358,6 +358,7 @@ const POR_DEFECTO: Record<NombreDeModelo, () => Registro> = {
     anuladoPorEmail: null,
   }),
   suscripcion: () => ({ proveedorSuscripcionId: null, periodoHasta: null, canceladaEn: null, createdAt: new Date(), updatedAt: new Date() }),
+  bajaDeWhatsapp: () => ({ createdAt: new Date() }),
   workerInvitation: () => ({ role: "worker", acceptedAt: null, createdAt: new Date() }),
 }
 
@@ -427,6 +428,8 @@ const UNICOS: Partial<Record<NombreDeModelo, Unico[]>> = {
   usoDePaquete: [{ campos: ["lineaId"] }],
   codigoPromocional: [{ campos: ["codigo"] }],
   suscripcion: [{ campos: ["businessId"] }, { campos: ["proveedorSuscripcionId"] }],
+  // `bajas_de_whatsapp_telefono_key`: un número una sola vez.
+  bajaDeWhatsapp: [{ campos: ["telefono"] }],
   workerInvitation: [{ campos: ["tokenHash"] }],
 }
 
@@ -740,6 +743,7 @@ function tablasVacias(): TablasCompletas {
     usoDePaquete: [],
     codigoPromocional: [],
     suscripcion: [],
+    bajaDeWhatsapp: [],
   }
 }
 
@@ -1731,6 +1735,7 @@ export function crearBaseFalsa() {
     usoDePaquete: delegado("usoDePaquete"),
     codigoPromocional: delegado("codigoPromocional"),
     suscripcion: delegado("suscripcion"),
+    bajaDeWhatsapp: delegado("bajaDeWhatsapp"),
   }
 
   // ─── Consultas crudas ────────────────────────────────────────────────────

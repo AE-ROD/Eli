@@ -114,8 +114,9 @@ describe("cron de recordatorios con WhatsApp", () => {
     expect(deLucia.template.name).toBe("recordatorio_de_hora")
     expect(deLucia.template.components[0].parameters.map((p: { text: string }) => p.text)).toEqual(["Lucía", "Salón Uno", "Corte", "miércoles 7 de octubre", "10:00"])
     expect(filasDeWhatsapp().map((f) => [f.businessId, f.referencia, f.tipo, f.categoria]).sort()).toEqual([
-      [NEGOCIO, "cita-1", "recordatorio", "servicio"],
-      [OTRO_NEGOCIO, "cita-2", "recordatorio", "servicio"],
+      // El candado es por cita y por hora: si la reagendan, la hora nueva tiene su propio recordatorio.
+      [NEGOCIO, `cita-1@${MAÑANA.getTime()}`, "recordatorio", "servicio"],
+      [OTRO_NEGOCIO, `cita-2@${MAÑANA.getTime()}`, "recordatorio", "servicio"],
     ])
   })
 
@@ -186,13 +187,71 @@ describe("cron de recordatorios con WhatsApp", () => {
     expect(aWhatsapp().map((e) => e.to)).toEqual(["56911112222"])
   })
 
-  it("negocio sin acceso (prueba vencida, sin suscripción): el correo sale y WhatsApp no", async () => {
+  it("negocio sin acceso (prueba vencida, sin suscripción, con el cobro encendido): el correo sale y WhatsApp no", async () => {
     prender()
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2026-01-01T00:00:00.000Z")
     escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") } })
     const { cuerpo } = await correr()
     expect(cuerpo).toMatchObject({ enviados: 2 })
     expect(aWhatsapp().map((e) => e.to)).toEqual(["56911112222"])
   })
+
+  it("P5: si la reagendan para un día que el cron todavía toma, la corrida de ese día le manda el recordatorio de la hora nueva (texto y botón con la hora nueva)", async () => {
+    prender()
+    // Martes 10:00: sale el recordatorio del miércoles 10:00.
+    await correr()
+    expect(aWhatsapp().filter((e) => e.to === "56912345678")).toHaveLength(1)
+    // Martes en la tarde la reagendan para el jueves 10:00: se borra la marca del recordatorio (como lo hace la ruta de la cita).
+    const JUEVES = new Date("2026-10-08T13:00:00.000Z")
+    await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: JUEVES, endTime: new Date(JUEVES.getTime() + 3_600_000), reminderSentAt: null } })
+    mockFetch.mockClear()
+    // La corrida diaria siguiente: miércoles 10:00, toma las citas del jueves.
+    vi.setSystemTime(new Date("2026-10-07T13:00:00.000Z"))
+    await correr()
+    const deLucia = aWhatsapp().filter((e) => e.to === "56912345678")
+    expect(deLucia).toHaveLength(1)
+    expect(deLucia[0].template.components[0].parameters.slice(3).map((p: { text: string }) => p.text)).toEqual(["jueves 8 de octubre", "10:00"])
+    const { leerPayloadDeBoton } = await import("@/lib/whatsapp-firma")
+    const payload = deLucia[0].template.components.find((c: { type: string }) => c.type === "button").parameters[0].payload
+    expect(leerPayloadDeBoton(payload)).toMatchObject({ citaId: "cita-1", inicioMs: JUEVES.getTime() })
+    expect(filasDeWhatsapp().filter((f) => f.businessId === NEGOCIO).map((f) => f.referencia).sort()).toEqual([`cita-1@${JUEVES.getTime()}`, `cita-1@${MAÑANA.getTime()}`].sort())
+  })
+
+  it("carrera: si la reagendan entre que el cron lee la página y la marca, no se marca ni sale nada con la hora vieja", async () => {
+    prender()
+    escenario()
+    const NUEVA_HORA = new Date("2026-10-09T13:00:00.000Z")
+    const leer = base.prisma.appointment.findMany
+    // La página se lee con la hora de mañana y, justo después, la clienta reagenda para el viernes.
+    const espiaDeLectura = vi.spyOn(base.prisma.appointment, "findMany").mockImplementationOnce(async (...args: Parameters<typeof leer>) => {
+      const pagina = await leer(...args)
+      await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { startTime: NUEVA_HORA, endTime: new Date(NUEVA_HORA.getTime() + 3_600_000) } })
+      return pagina
+    })
+
+    await correr()
+
+    const cita = base.buscar("appointment", { id: "cita-1" })[0]
+    expect(cita.reminderSentAt ?? null).toBeNull()
+    expect(mockEnviarRecordatorio).not.toHaveBeenCalledWith(expect.objectContaining({ to: "lucia@correo.test" }))
+    expect(aWhatsapp().filter((m) => m.to === TELEFONO.slice(1))).toHaveLength(0)
+    espiaDeLectura.mockRestore()
+  })
+
+  it("transición: si el recordatorio de esta hora salió hoy con la referencia vieja (sólo el id de la cita), reintentar el cron no lo repite", async () => {
+    prender()
+    const vieja = (id: string, businessId: string, customerId: string) => ({ id: `vieja-${id}`, businessId, customerId, tipo: "recordatorio", canal: "whatsapp", categoria: "servicio", referencia: id, enviadoAt: new Date(AHORA.getTime() - 3_600_000) })
+    escenario({ envios: [vieja("cita-1", NEGOCIO, "c-lucia"), vieja("cita-2", OTRO_NEGOCIO, "c-otra")] })
+    const { cuerpo } = await correr()
+    expect(cuerpo).toMatchObject({ enviados: 2 })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(filasDeWhatsapp()).toHaveLength(2)
+  })
+
+  // El cron corre una vez al día (`deploy/cron-eli`) y sólo toma las citas de mañana: una hora
+  // reagendada para el mismo día o para mañana después de la corrida no recibe recordatorio (ni
+  // WhatsApp ni correo). Por eso el webhook ya no promete un recordatorio al tocar un botón viejo.
+  it.todo("P5, pendiente de una decisión del dueño: la hora reagendada que el cron ya no alcanza a tomar")
 
   it("con el limitador caído (falla cerrado) WhatsApp no sale, pero el correo sí", async () => {
     prender()

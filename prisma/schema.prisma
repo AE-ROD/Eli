@@ -1363,6 +1363,25 @@ model EnvioAClientes {
   @@map("envios_a_clientes")
 }
 
+/// Los números que pidieron no recibir más WhatsApp de Eli (respondieron
+/// "BAJA"; `lib/whatsapp-baja.ts`). No es de ningún negocio: vale para todos.
+/// Antes de mandar cualquier plantilla se consulta acá (`lib/whatsapp-envios.ts`),
+/// así que marcar de nuevo la casilla en otra reserva, otro nombre, el panel o
+/// la importación no vuelve a abrir los envíos. Responder "ALTA" borra la fila.
+///
+/// `telefono` va en claro y normalizado a E.164 (`aE164Chile`), a propósito:
+/// un hash con el app secret se perdería al rotar la llave y la persona
+/// volvería a recibir mensajes que pidió no recibir. El número ya está en
+/// `Customer.phone`, y guardarlo es lo necesario para respetar su pedido.
+/// Único; un CHECK de la migración exige el formato E.164.
+model BajaDeWhatsapp {
+  id        String   @id @default(cuid())
+  telefono  String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("bajas_de_whatsapp")
+}
+
 // ─── Clínica dental (rubro "odontologia") ───────────────────────────────────
 //
 // Sillones, ficha clínica, odontograma, evoluciones y plan de tratamiento.
