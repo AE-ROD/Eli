@@ -101,3 +101,59 @@ describe("la fila virtual: quien se anota sola nace sin asignar y espera en «Pr
     expect(sala?.pantalla.proximoTurno.tarjetas[0].conQuien).toBe("Carla")
   })
 })
+
+describe("el servicio de una cita en la pantalla: los nombres del catálogo, no el título libre", () => {
+  const hoy = (hora: string) => new Date(`2030-01-07T${hora}:00-03:00`)
+  const TITULO_LIBRE = "Ojo: debe $50.000, llamar al +56 9 1234 5678 antes de atender"
+
+  function escenarioDeSala({ citas = [], lineas = [], atenciones = [] }: { citas?: Record<string, unknown>[]; lineas?: Record<string, unknown>[]; atenciones?: Record<string, unknown>[] }) {
+    const datos = datosBase()
+    base.reiniciar({
+      ...datos,
+      workSchedule: [{ id: "h-carla", businessId: NEGOCIO, memberId: "m-carla", dayOfWeek: 1, startTime: "09:00", endTime: "19:00" }],
+      appointment: citas.map((cita) => ({ businessId: NEGOCIO, customerId: "c-maria", memberId: "m-carla", status: "pendiente", startTime: hoy("13:00"), endTime: hoy("13:45"), ...cita })),
+      appointmentService: lineas,
+      visit: atenciones,
+    })
+  }
+
+  async function serviciosEnLaCola() {
+    const { leerSala } = await import("./sala-de-espera-servidor")
+    const sala = await leerSala(NEGOCIO, AHORA)
+    const carla = sala?.pantalla.columnas.find((columna) => columna.nombre === "Carla")
+    return [...(carla?.atendiendo ? [carla.atendiendo.servicio] : []), ...(carla?.cola.map((tarjeta) => tarjeta.servicio) ?? [])]
+  }
+
+  it("una reserva con servicios del catálogo muestra sus nombres, no el título", async () => {
+    escenarioDeSala({
+      citas: [{ id: "cita-1", title: TITULO_LIBRE }],
+      lineas: [
+        { id: "l-1", appointmentId: "cita-1", businessId: NEGOCIO, serviceId: "s-corte", serviceName: "Corte", duration: 30, orden: 1 },
+        { id: "l-2", appointmentId: "cita-1", businessId: NEGOCIO, serviceId: "s-color", serviceName: "Color", duration: 15, orden: 2 },
+      ],
+    })
+    expect(await serviciosEnLaCola()).toEqual(["Corte y 1 más"])
+  })
+
+  it("sin líneas, el servicio del catálogo de la cita (serviceId)", async () => {
+    escenarioDeSala({ citas: [{ id: "cita-1", title: TITULO_LIBRE, serviceId: "s-peinado" }] })
+    expect(await serviciosEnLaCola()).toEqual(["Peinado"])
+  })
+
+  it("sin ningún servicio del catálogo, el título recortado a 40 caracteres", async () => {
+    escenarioDeSala({ citas: [{ id: "cita-1", title: TITULO_LIBRE }] })
+    const [servicio] = await serviciosEnLaCola()
+    expect(servicio).toBe(TITULO_LIBRE.slice(0, 40).trimEnd())
+    expect(servicio!.length).toBeLessThanOrEqual(40)
+    expect(servicio).not.toContain("5678")
+  })
+
+  it("quien ya llegó sin líneas en su atención: los servicios de su cita, no el título", async () => {
+    escenarioDeSala({
+      citas: [{ id: "cita-1", title: TITULO_LIBRE, startTime: hoy("11:45"), endTime: hoy("12:30") }],
+      lineas: [{ id: "l-1", appointmentId: "cita-1", businessId: NEGOCIO, serviceId: "s-corte", serviceName: "Corte", duration: 45, orden: 1 }],
+      atenciones: [{ id: "v-1", businessId: NEGOCIO, customerId: "c-maria", customerName: "María González", status: "en-espera", arrivedAt: hoy("11:40"), appointmentId: "cita-1", esperaConId: "m-carla" }],
+    })
+    expect(await serviciosEnLaCola()).toEqual(["Corte"])
+  })
+})

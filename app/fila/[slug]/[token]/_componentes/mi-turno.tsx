@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState } from "react"
 import { CircleCheck, Hourglass, LogOut, SearchX, UserRoundCheck } from "lucide-react"
 import { Boton } from "@/components/comunes/boton"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { ErrorDeCampo } from "@/components/comunes/error-de-campo"
 import { CuadroDeIcono } from "@/components/comunes/icono-de-modulo"
 import { Tarjeta } from "@/components/comunes/tarjeta"
@@ -129,7 +130,16 @@ export function MiTurno({ slug, token, rubro = null }: { slug: string; token: st
   if (!turno) {
     return (
       <>
-        <EncabezadoDeReserva antetitulo="Fila virtual" titulo="Tu turno" bajada={error || "Cargando..."} />
+        <EncabezadoDeReserva antetitulo="Fila virtual" titulo="Tu turno" bajada={error || undefined} />
+        {/* Sin error, el lugar de la tarjeta del turno en gris mientras llega. */}
+        {!error && (
+          <div aria-busy="true">
+            <p role="status" className="sr-only">
+              Cargando tu turno
+            </p>
+            <Esqueleto className="mx-auto mt-8 h-72 w-full max-w-xl rounded-tarjeta md:mt-12" />
+          </div>
+        )}
       </>
     )
   }

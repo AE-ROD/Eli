@@ -1,5 +1,6 @@
 "use client"
 
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { formatearMonto } from "@/lib/dinero"
 import { cn } from "@/lib/utils"
@@ -11,19 +12,27 @@ import { puedeVerIngresos, type EstadisticasDelPanel } from "../_datos"
  * las horas de hoy, lo cobrado este mes (o, para quien no ve la facturación,
  * los clientes nuevos del mes) y el total de clientes. Son las mismas cifras de
  * las tarjetas grandes del computador (`EstadisticasDelNegocio`), que en el
- * celular no se dibujan. Mientras cargan, un guion: nunca un cero que no es
- * cierto.
+ * celular no se dibujan. Mientras cargan, la cifra va en gris: nunca un cero
+ * que no es cierto.
  */
 export function NumerosDelDia({ estadisticas, className }: { estadisticas: EstadisticasDelPanel | null; className?: string }) {
   const { cita, cliente } = vocabularioDe(useRubroDelPanel()).palabras
   const conIngresos = puedeVerIngresos(estadisticas)
 
+  // Mientras llegan, un bloque gris con la altura de la cifra (text-lg, leading-tight).
+  const cargando = (
+    <>
+      <span className="sr-only">Cargando</span>
+      <Esqueleto className="h-[22px] w-12 rounded-campo" />
+    </>
+  )
+
   const numeros = [
-    { valor: estadisticas?.citasHoy ?? "—", texto: `${cita.plural} hoy` },
+    { valor: estadisticas ? estadisticas.citasHoy : cargando, texto: `${cita.plural} hoy` },
     conIngresos
-      ? { valor: formatearMonto(estadisticas?.ingresosMes ?? 0), texto: "cobrado este mes" }
-      : { valor: estadisticas?.clientesNuevosMes ?? "—", texto: "nuevos este mes" },
-    { valor: estadisticas?.totalClientes ?? "—", texto: `${cliente.plural} en total` },
+      ? { valor: estadisticas ? formatearMonto(estadisticas.ingresosMes ?? 0) : cargando, texto: "cobrado este mes" }
+      : { valor: estadisticas ? estadisticas.clientesNuevosMes : cargando, texto: "nuevos este mes" },
+    { valor: estadisticas ? estadisticas.totalClientes : cargando, texto: `${cliente.plural} en total` },
   ]
 
   return (
@@ -35,7 +44,7 @@ export function NumerosDelDia({ estadisticas, className }: { estadisticas: Estad
           <dd
             className={cn(
               "-order-1 text-lg leading-tight font-semibold wrap-anywhere tabular-nums",
-              String(numero.valor).length > 8 && "text-base"
+              typeof numero.valor !== "object" && String(numero.valor).length > 8 && "text-base"
             )}
           >
             {numero.valor}

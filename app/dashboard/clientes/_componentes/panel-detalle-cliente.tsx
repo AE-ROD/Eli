@@ -1,5 +1,6 @@
 "use client"
 
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { useEffect, useEffectEvent, useId, useRef, type ReactNode, type RefObject } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
@@ -259,9 +260,10 @@ export function PanelDetalleCliente({
       {fichaClinica && (
         <section aria-label="Ficha clínica" className={cn(BLOQUE, "space-y-3")}>
           {alergias?.estado === "cargando" && (
-            <p role="status" className="text-sm text-texto-2">
-              Revisando alergias...
-            </p>
+            <div role="status" aria-busy="true">
+              <span className="sr-only">Revisando alergias...</span>
+              <Esqueleto className="h-14 w-full rounded-campo" />
+            </div>
           )}
           {alergias?.estado === "error" && (
             <Aviso

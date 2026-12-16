@@ -1,5 +1,9 @@
 import { sesionDelServidor } from "@/lib/sesion-del-servidor"
 import { prisma } from "@/lib/prisma"
+import { cobroActivoDesde } from "@/lib/acceso"
+import { leerAcceso } from "@/lib/acceso-servidor"
+import { franjaDeAcceso } from "@/lib/franja-de-acceso"
+import { FranjaDeAcceso } from "@/components/panel/franja-de-acceso"
 import { AvisoDeVerificarCorreo } from "@/components/panel/aviso-de-verificar-correo"
 import { BarraInferior } from "@/components/panel/barra-inferior"
 import { BarraLateral } from "@/components/panel/barra-lateral"
@@ -88,12 +92,20 @@ export default async function LayoutDelPanel({
     }
   }
 
+  // Con el cobro encendido (`COBRO_ACTIVO_DESDE`): si el negocio quedó en sólo
+  // lectura o tiene el pago fallido, la franja de arriba lo dice; y a quien ya
+  // paga no se le habla de "prueba". Con el cobro apagado ni se consulta.
+  const cobroActivo = cobroActivoDesde() !== null
+  const acceso = cobroActivo && businessId ? await leerAcceso(businessId) : null
+  const franja = franjaDeAcceso(acceso)
+  if (acceso && (acceso.motivo === "suscripcion" || acceso.motivo === "gracia-de-pago")) diasTrialRestantes = undefined
+
   // La sesión que ya leyó el servidor llega al `useSession()` del panel en
   // cuanto la página se hidrata (sin esperar a `/api/auth/session`). Va por
   // fuera de todo lo demás: la barra, el modal y las pantallas la leen.
   return (
     <ProveedorDeSesionDelPanel session={session}>
-      <ProveedorDePrecios diasTrialRestantes={diasTrialRestantes}>
+      <ProveedorDePrecios diasTrialRestantes={diasTrialRestantes} cobroActivo={cobroActivo}>
         <ProveedorDeRubro rubro={rubro}>
           <ProveedorDeBarraLateral>
             <ProveedorDeLaCuenta nombre={usuario?.nombre ?? ""} fotoUrl={fotoDeLaCuenta}>
@@ -102,6 +114,7 @@ export default async function LayoutDelPanel({
                   usuario={usuario}
                   puedeGestionarSuscripcion={verSuscripcion}
                   diasTrialRestantes={diasTrialRestantes}
+                  cobroActivo={cobroActivo}
                   puedeVerEquipo={puedeVerEquipo}
                   accesoALaPlata={accesoALaPlata}
                   rubro={rubro}
@@ -111,6 +124,8 @@ export default async function LayoutDelPanel({
                 <ContenidoDelPanel>
                   {/* Sólo se ve con el correo sin confirmar; no bloquea nada. */}
                   <AvisoDeVerificarCorreo />
+                  {/* Sólo con el cobro encendido: pago fallido o modo sólo lectura. */}
+                  <FranjaDeAcceso franja={franja} esDueña={verSuscripcion} />
                   {children}
                 </ContenidoDelPanel>
                 {/* En el celular: lo que más se usa, con los mismos permisos que la barra lateral. */}

@@ -16,6 +16,22 @@ export const MENSAJES_INCLUIDOS_POR_PLAN: Record<PlanId, number> = {
 }
 
 /**
+ * Mensajes de plantilla que puede recibir UN mismo número en 24 horas,
+ * sumando todos los negocios (`whatsappPorTelefono` en `lib/rate-limit.ts`).
+ * Quien reserva escribe el teléfono y marca la casilla sin que nadie compruebe
+ * que el número es suyo: con este tope, una reserva con el celular de otra
+ * persona le manda a lo más unos pocos mensajes al día, nunca una ráfaga.
+ */
+export const TOPE_DE_WHATSAPP_POR_TELEFONO = 3
+
+/**
+ * Mensajes de plantilla de toda la plataforma en 24 horas (`whatsappGlobal`
+ * en `lib/rate-limit.ts`): el techo de lo que un abuso puede gastar en un día,
+ * aunque reparta los envíos entre muchos negocios y números.
+ */
+export const TOPE_DIARIO_DE_WHATSAPP = 2000
+
+/**
  * Lo incluido en el plan. Un plan que falta o no se conoce no incluye nada
  * (falla cerrado: es plata de Eli).
  */

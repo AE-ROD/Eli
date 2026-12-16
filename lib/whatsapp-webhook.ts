@@ -9,17 +9,27 @@ import { registrarError } from "@/lib/registro-de-errores"
 import { aE164Chile } from "@/lib/telefono"
 import { urlBase } from "@/lib/url-base"
 import { enviarTexto } from "@/lib/whatsapp"
+import { darDeBajaPorWhatsapp, esPedidoDeBaja } from "@/lib/whatsapp-baja"
 import { leerPayloadDeBoton } from "@/lib/whatsapp-firma"
 
 /**
  * (servidor) Lo que se hace con los avisos de Meta al webhook, DESPUÉS de que
  * la ruta verificó la firma (`app/api/whatsapp/webhook/route.ts`).
  *
- * Sólo se entienden las respuestas a los botones de nuestras plantillas, y sólo
- * si su `payload` trae la firma de Eli (`lib/whatsapp-firma.ts`): un id suelto
- * o manipulado no hace nada. Todo lo demás (mensajes escritos, estados de
- * entrega, audios...) se ignora. Nada de esto lanza ni escribe teléfonos o
- * textos de la clienta en los logs.
+ * Se entienden dos cosas:
+ *
+ * - Un mensaje escrito que es un pedido de baja ("BAJA", "STOP", "NO MÁS",
+ *   "CANCELAR SUSCRIPCIÓN", "SALIR"; `lib/whatsapp-baja.ts`): ese número deja
+ *   de recibir WhatsApp de Eli en todos los negocios, y se le responde una vez.
+ * - Las respuestas a los botones de nuestras plantillas, sólo si su `payload`
+ *   trae la firma de Eli (`lib/whatsapp-firma.ts`): un id suelto o manipulado
+ *   no hace nada.
+ *
+ * Todo lo demás (otros textos, estados de entrega, audios...) se ignora. Nada
+ * de esto lanza ni escribe teléfonos o textos de la clienta en los logs.
+ *
+ * Si la cita se movió después del mensaje (la hora firmada en el botón ya no
+ * es la de la base), ningún botón hace nada: se le responde que su hora cambió.
  *
  * - "Confirmo": marca la hora como confirmada por la clienta
  *   (`confirmarHoraDeLaCita`, idempotente). No cambia el estado de la cita.
@@ -40,9 +50,13 @@ const TOPE_DE_MENSAJES_POR_AVISO = 50
 interface MensajeDeMeta {
   from?: unknown
   type?: unknown
+  text?: { body?: unknown }
   button?: { payload?: unknown }
   interactive?: { button_reply?: { id?: unknown }; list_reply?: { id?: unknown } }
 }
+
+/** La respuesta al botón de un mensaje cuya hora ya no es la de la cita. */
+export const TEXTO_DE_HORA_CAMBIADA = "Tu hora cambió. Revisa el último mensaje que te enviamos."
 
 const esObjeto = (valor: unknown): valor is Record<string, unknown> => typeof valor === "object" && valor !== null && !Array.isArray(valor)
 
@@ -93,6 +107,11 @@ function textoDeNoPuedoIr(slug: string, whatsappDelLocal: string | null): string
 }
 
 async function atender(mensaje: MensajeDeMeta, ahora: Date): Promise<void> {
+  if (mensaje.type === "text") {
+    if (esPedidoDeBaja(mensaje.text?.body)) await darDeBajaPorWhatsapp(mensaje.from)
+    return
+  }
+
   const payload = payloadDelMensaje(mensaje)
   const dicho = payload === null ? null : leerPayloadDeBoton(payload)
   if (!dicho) return
@@ -116,6 +135,14 @@ async function atender(mensaje: MensajeDeMeta, ahora: Date): Promise<void> {
   const quienEscribe = typeof mensaje.from === "string" ? aE164Chile(mensaje.from) : null
   const telefonoDeLaClienta = aE164Chile(cita.customer.phone)
   if (!quienEscribe || !telefonoDeLaClienta || quienEscribe !== telefonoDeLaClienta) return
+
+  // El botón es de un mensaje sobre otra hora (la cita se reagendó después):
+  // no confirma ni avisa nada de la hora nueva. Texto libre, en la ventana de 24 h.
+  if (cita.startTime.getTime() !== dicho.inicioMs) {
+    const respuesta = await enviarTexto({ para: telefonoDeLaClienta, texto: TEXTO_DE_HORA_CAMBIADA })
+    if (!respuesta.ok) console.error("No se pudo responder a un botón de una hora que cambió:", { error: respuesta.error })
+    return
+  }
 
   if (dicho.accion === "confirmo") {
     await confirmarHoraDeLaCita(prisma, { id: cita.id, businessId: cita.businessId }, ahora)

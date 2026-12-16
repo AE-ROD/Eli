@@ -25,6 +25,8 @@ interface PropsDeSeccionPlan {
   /** Las personas del equipo (sin la dueña) y las invitaciones vigentes que nadie aceptó: con alguna, no se puede pasar a Independiente. */
   integrantes: number
   invitacionesPendientes: number
+  /** El cobro está encendido (`COBRO_ACTIVO_DESDE`): en vez de "todavía no se cobra", el camino a "Activar mi plan". */
+  cobroActivo?: boolean
 }
 
 /**
@@ -41,7 +43,7 @@ interface PropsDeSeccionPlan {
  * el panel vea el plan nuevo: aparece o desaparece «Sedes y horarios», se puede
  * o no invitar.
  */
-export function SeccionPlan({ plan: planInicial, integrantes, invitacionesPendientes }: PropsDeSeccionPlan) {
+export function SeccionPlan({ plan: planInicial, integrantes, invitacionesPendientes, cobroActivo = false }: PropsDeSeccionPlan) {
   const idDelTitulo = useId()
   const router = useRouter()
   const { update } = useSession()
@@ -114,9 +116,23 @@ export function SeccionPlan({ plan: planInicial, integrantes, invitacionesPendie
         })}
       </ul>
 
-      <Aviso tono="info" className="mt-5">
-        {frases.cobro}
-      </Aviso>
+      {cobroActivo ? (
+        <Aviso
+          tono="info"
+          className="mt-5"
+          accion={
+            <Boton href="/dashboard/plan" variante="secundario" tamano="sm">
+              Activar mi plan
+            </Boton>
+          }
+        >
+          Para pagar tu plan, canjear un código o darte de baja, entra a «Activar mi plan».
+        </Aviso>
+      ) : (
+        <Aviso tono="info" className="mt-5">
+          {frases.cobro}
+        </Aviso>
+      )}
 
       <div className="mt-6 border-t border-borde pt-5">
         <p className="text-sm text-pretty text-texto-2">{frases.cambiar.resumen(destino)}</p>

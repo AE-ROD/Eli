@@ -110,6 +110,7 @@ import {
   puedeInvitarAlEquipo,
   puedeGestionarSedes,
   puedeCambiarDePlan,
+  puedeCanjearCodigo,
   whereDeSedes,
   veProtesis,
   puedeEditarProtesis,
@@ -1687,6 +1688,16 @@ describe("planes y sedes (etapa 9)", () => {
 
     it("sin actor, no", () => {
       expect(puedeCambiarDePlan(null)).toBe(false)
+    })
+  })
+
+  describe("puedeCanjearCodigo: sólo la dueña, sea cual sea el plan", () => {
+    it.each(DE_CADA_PLAN)("con %s: [dueña, encargado, profesional] = [sí, no, no]", (_caso, plan) => {
+      expect(resultado(puedeCanjearCodigo, plan)).toEqual([true, false, false])
+    })
+
+    it("sin actor, no", () => {
+      expect(puedeCanjearCodigo(null)).toBe(false)
     })
   })
 

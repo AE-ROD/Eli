@@ -4,6 +4,7 @@ import { useId } from "react"
 import { Clock } from "lucide-react"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { EncabezadoDeTarjeta } from "@/components/panel/encabezado-de-tarjeta"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { EstadoVacio } from "@/components/panel/estado-vacio"
 import { RELLENO_DE_TARJETA, TARJETA_DEL_PANEL } from "@/components/panel/estilos"
 import { formatearHora } from "@/lib/fechas"
@@ -46,8 +47,18 @@ export function CitasPorHora({ citas, zona }: PropsDeCitasPorHora) {
               </li>
             ))}
           </ul>
+        ) : citas ? (
+          <EstadoVacio>{frases.sinCitas}</EstadoVacio>
         ) : (
-          <EstadoVacio>{citas ? frases.sinCitas : "Cargando..."}</EstadoVacio>
+          <ul aria-busy="true" className="space-y-2">
+            <li className="sr-only">Cargando</li>
+            {[0, 1, 2].map((fila) => (
+              <li key={fila} aria-hidden="true" className="flex items-center gap-3">
+                <Esqueleto className="h-3 w-12" />
+                <Esqueleto className="h-8 flex-1 rounded-[12px]" />
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </section>

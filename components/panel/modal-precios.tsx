@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react"
 import { Sparkles, UserRound, Users, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { CuadroDeIcono } from "@/components/comunes/icono-de-modulo"
+import { Boton } from "@/components/comunes/boton"
 import { Insignia } from "@/components/comunes/insignia"
 import { Aviso } from "@/components/panel/aviso"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
@@ -37,6 +38,8 @@ interface PropsDeModalPrecios {
   abierto: boolean
   onCerrar: () => void
   diasTrialRestantes?: number
+  /** El cobro está encendido: en vez de "muy pronto", el botón que lleva a activar el plan. */
+  cobroActivo?: boolean
 }
 
 /** Un plan en corto: ícono, insignia, nombre, precio y lo que lo distingue. */
@@ -87,7 +90,7 @@ function Plan({
   )
 }
 
-export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeModalPrecios) {
+export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes, cobroActivo = false }: PropsDeModalPrecios) {
   const adicional = formatearPesos(PRECIO_PERSONA_ADICIONAL)
   const { precios } = frasesDelPanel(vocabularioDe(useRubroDelPanel()).palabras)
   // El plan del negocio, de la sesión: sólo para marcarlo. Sin plan, no se marca ninguno.
@@ -112,7 +115,9 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeM
               <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden="true" strokeWidth={1.75} />
               {diasTrialRestantes > 0
                 ? `Tu prueba gratuita vence en ${diasTrialRestantes} día${diasTrialRestantes !== 1 ? "s" : ""}`
-                : "Tu prueba gratuita terminó. Todavía no cobramos: puedes seguir usando Eli como hasta ahora."}
+                : cobroActivo
+                  ? "Tu prueba gratuita terminó. Activa tu plan para seguir agendando."
+                  : "Tu prueba gratuita terminó. Todavía no cobramos: puedes seguir usando Eli como hasta ahora."}
             </p>
           )}
 
@@ -161,10 +166,24 @@ export function ModalPrecios({ abierto, onCerrar, diasTrialRestantes }: PropsDeM
             cobran desde el mes siguiente, sin cobros a medio mes.{tuPlan ? ` Hoy tu plan es ${nombreDePlan(tuPlan)}; lo cambias en Configuración.` : ""}
           </p>
 
-          <Aviso tono="info" className="mt-5">
-            Muy pronto vas a poder activar tu plan desde aquí. Mientras tanto, tu prueba de {DIAS_DE_PRUEBA} días es
-            gratis y sin tarjeta.
-          </Aviso>
+          {cobroActivo ? (
+            <Aviso
+              tono="info"
+              className="mt-5"
+              accion={
+                <Boton href="/dashboard/plan" tamano="sm" onClick={onCerrar}>
+                  Activar mi plan
+                </Boton>
+              }
+            >
+              Elige tu plan y paga con tarjeta, o canjea un código si tienes uno. Los precios no incluyen IVA.
+            </Aviso>
+          ) : (
+            <Aviso tono="info" className="mt-5">
+              Muy pronto vas a poder activar tu plan desde aquí. Mientras tanto, tu prueba de {DIAS_DE_PRUEBA} días es
+              gratis y sin tarjeta.
+            </Aviso>
+          )}
         </MarcoDeModal>
       )}
     </AnimatePresence>

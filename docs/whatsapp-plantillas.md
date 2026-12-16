@@ -12,7 +12,15 @@ las confirmaciones siguen saliendo por correo, como hasta ahora.
 
 - Eli usa **un solo número de WhatsApp** para todos los negocios. El nombre del
   negocio va dentro del texto ("te escribimos de Salón X"), y al pie dice
-  "Enviado a través de Eli".
+  "Vía Eli. Responde BAJA para no recibir más mensajes."
+- Quien responde **BAJA** (o STOP, NO MÁS, CANCELAR SUSCRIPCIÓN, SALIR) deja de
+  recibir WhatsApp de Eli de todos los negocios, y Eli le contesta una vez:
+  "Listo, no te enviaremos más mensajes por WhatsApp desde Eli."
+- WhatsApp sólo sale si la dueña del negocio **confirmó su correo** y el negocio
+  **tiene acceso** (está en la prueba o tiene la suscripción al día). Además, un
+  mismo número recibe a lo más **3 mensajes cada 24 horas** (sumando todos los
+  negocios) y toda la plataforma, a lo más **2.000 al día** (se cambian en
+  `lib/whatsapp-cuotas.ts`).
 - Se conecta **directo con Meta** (WhatsApp Business Platform, "Cloud API"), sin
   intermediarios.
 - Sólo se escribe a quien **aceptó recibir mensajes por WhatsApp** al reservar o
@@ -85,7 +93,7 @@ plantilla**. *(POR CONFIRMAR: la ruta.)* Para las dos:
   ```
 
 - Ejemplos: {{1}} María · {{2}} Salón Uno · {{3}} Corte de pelo · {{4}} miércoles 7 de octubre · {{5}} 10:00
-- Pie de página: `Enviado a través de Eli`
+- Pie de página: `Vía Eli. Responde BAJA para no recibir más mensajes.` (52 caracteres; Meta acepta hasta 60)
 - Botones (tipo **Respuesta rápida**, en este orden):
   1. `Confirmo`
   2. `No puedo ir`
@@ -102,7 +110,7 @@ plantilla**. *(POR CONFIRMAR: la ruta.)* Para las dos:
   el botón y no al final del cuerpo.)
 
 - Ejemplos: {{1}} María · {{2}} Salón Uno · {{3}} miércoles 7 de octubre · {{4}} 10:00 · {{5}} Corte de pelo
-- Pie de página: `Enviado a través de Eli`
+- Pie de página: `Vía Eli. Responde BAJA para no recibir más mensajes.` (52 caracteres; Meta acepta hasta 60)
 - Botón (tipo **Visitar sitio web**, **URL dinámica**):
   - Texto: `Ver o cambiar mi hora`
   - URL: `https://eliagenda.com/{{1}}`
@@ -175,7 +183,10 @@ apagado y no se rompe nada.
 1. En Configuración › Mensajes a clientes (como dueña) debe verse la tarjeta
    **WhatsApp** en "Activo", con "Este mes: 0 de 60 mensajes" (o 200).
 2. Crea una reserva de prueba con tu propio celular, marcando "Quiero recibir
-   recordatorios por WhatsApp". Debe llegar la confirmación.
+   recordatorios por WhatsApp", en un negocio cuya dueña ya confirmó su correo
+   y que está en la prueba o con la suscripción al día. Debe llegar la
+   confirmación. Un mismo celular recibe a lo más 3 mensajes cada 24 horas:
+   para probar más, usa otro número o espera.
 3. El recordatorio sale solo el día antes (cron de las 10:00 de Chile). Toca
    **Confirmo**: la hora queda como confirmada por la clienta. Toca **No puedo
    ir**: llega una respuesta con cómo reagendar; la cita **no** se cancela sola.
@@ -187,6 +198,8 @@ apagado y no se rompe nada.
 - Meta no deja guardar el webhook: la frase del paso 7 no coincide con
   `WHATSAPP_VERIFY_TOKEN`, o el servicio no se reinició.
 - Los mensajes no llegan y el correo sí: la plantilla no está aprobada, el
-  token es el temporal de 24 horas, o el cliente no marcó el consentimiento.
+  token es el temporal de 24 horas, el cliente no marcó el consentimiento (o
+  respondió BAJA), la dueña del negocio no confirmó su correo, el negocio está
+  sin acceso, o ese número ya recibió 3 mensajes en las últimas 24 horas.
 - Los logs de Eli nunca guardan teléfonos ni tokens; sólo códigos como `400` o
   "tiempo agotado".

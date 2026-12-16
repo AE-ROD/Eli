@@ -489,3 +489,116 @@ describe("proxy — tope del cuerpo de la API (GHSA-mrhx-c7xc-m3w5)", () => {
     expect(res.status).toBe(200)
   })
 })
+
+describe("proxy — modo sólo lectura (negocio sin acceso)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockVerificarLimite.mockResolvedValue({ permitido: true, restantes: 100 })
+  })
+
+  const sinAcceso = { id: "usuario-1", businessId: "negocio-1", sinAcceso: true }
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])("%s a la API del negocio: 402 con el código 'sin-acceso'", async (metodo) => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    const res = await proxy(pedidoFalso("/api/citas", metodo))
+    const data = await res.json()
+
+    expect(res.status).toBe(402)
+    expect(data.codigo).toBe("sin-acceso")
+    expect(data.error).toMatch(/Activa tu plan/)
+  })
+
+  it("las lecturas siguen: GET y HEAD pasan", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso("/api/citas", "GET"))).status).toBe(200)
+    expect((await proxy(pedidoFalso("/api/clientes", "HEAD"))).status).toBe(200)
+  })
+
+  it.each([
+    "/api/cuenta/codigo",
+    "/api/cuenta/foto",
+    "/api/suscripcion/iniciar",
+    "/api/suscripcion/cancelar",
+    "/api/soporte",
+    "/api/plataforma/codigos",
+    "/api/whatsapp/conexion",
+    "/api/auth/session",
+    "/api/cron/correos-de-prueba",
+    "/api/reservar/mi-salon/confirmar",
+    "/api/sala/publica/mi-salon/token",
+  ])("%s sigue abierto para escribir", async (ruta) => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso(ruta, "POST"))).status).toBe(200)
+  })
+
+  it("la sala y la fila del panel NO son públicas: se bloquean", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso("/api/sala/espera/abc", "PATCH"))).status).toBe(402)
+    expect((await proxy(pedidoFalso("/api/fila-virtual/vaciar", "POST"))).status).toBe(402)
+  })
+
+  it("una ruta escrita con letras codificadas no se salta el bloqueo", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso("/api/cita%73", "POST"))).status).toBe(402)
+  })
+
+  it("sin la marca (cobro apagado o con acceso) todo escribe como siempre", async () => {
+    const { default: proxy } = await import("./proxy")
+
+    for (const token of [
+      { id: "usuario-1", businessId: "negocio-1" },
+      { id: "usuario-1", businessId: "negocio-1", sinAcceso: false },
+    ]) {
+      mockGetToken.mockResolvedValue(token)
+      for (const metodo of ["POST", "PUT", "PATCH", "DELETE"]) {
+        expect((await proxy(pedidoFalso("/api/citas", metodo))).status).toBe(200)
+      }
+    }
+  })
+
+  it("sin sesión no hay marca: el endpoint responde su 401 de siempre", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(null)
+
+    expect((await proxy(pedidoFalso("/api/citas", "POST"))).status).toBe(200)
+  })
+})
+
+describe("proxy — zona de la plataforma (/plataforma)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockVerificarLimite.mockResolvedValue({ permitido: true, restantes: 100 })
+  })
+
+  it("las páginas no piden negocio ni mandan a elegirlo: la puerta (404) la pone el layout, que mira la base", async () => {
+    const { default: proxy } = await import("./proxy")
+    // Una sesión con cuenta pero sin negocio activo.
+    mockGetToken.mockResolvedValue({ id: "usuario-1", businessId: null, contextos: 0 })
+
+    for (const ruta of ["/plataforma", "/plataforma/codigos"]) {
+      const res = await proxy(pedidoFalso(ruta))
+      expect(res.status, ruta).toBe(200)
+      expect(res.headers.get("location"), ruta).toBeNull()
+    }
+  })
+
+  it("/api/plataforma lleva el límite del panel por sesión: lectura en GET, escritura en POST", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue({ id: "usuario-1", businessId: null })
+
+    await proxy(pedidoFalso("/api/plataforma/suscriptores"))
+    expect(mockVerificarLimite).toHaveBeenLastCalledWith("panelLectura", "usuario:usuario-1")
+    await proxy(pedidoFalso("/api/plataforma/codigos", "POST"))
+    expect(mockVerificarLimite).toHaveBeenLastCalledWith("panelEscritura", "usuario:usuario-1")
+  })
+})

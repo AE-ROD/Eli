@@ -53,8 +53,17 @@ export interface PlantillaDeWhatsapp {
 export const BOTON_CONFIRMO = "Confirmo"
 export const BOTON_NO_PUEDO_IR = "No puedo ir"
 
-/** Un pie corto y fijo, igual en todas: deja claro que el mensaje viene vía Eli. */
-const PIE = "Enviado a través de Eli"
+/** El largo máximo del pie que acepta Meta (texto fijo, sin variables). */
+export const LARGO_MAXIMO_DEL_PIE = 60
+
+/** Lo que dice el pie para darse de baja: responder "BAJA" (`lib/whatsapp-baja.ts`). */
+export const PIE_DE_LA_BAJA = "Responde BAJA para no recibir más mensajes."
+
+/**
+ * Un pie corto y fijo, igual en todas: deja claro que el mensaje viene vía Eli
+ * y cómo dejar de recibirlos. 52 caracteres (Meta acepta hasta 60; un test lo fija).
+ */
+export const PIE = `Vía Eli. ${PIE_DE_LA_BAJA}`
 
 export const PLANTILLAS: Record<NombreDePlantilla, PlantillaDeWhatsapp> = {
   recordatorio_de_hora: {

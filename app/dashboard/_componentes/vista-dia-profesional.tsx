@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react"
 import Link from "next/link"
 import { CalendarClock } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { Aviso } from "@/components/panel/aviso"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { EncabezadoDeTarjeta } from "@/components/panel/encabezado-de-tarjeta"
@@ -84,8 +85,15 @@ export function VistaDiaProfesional({ estadisticas }: PropsDeVistaDiaProfesional
 
   if (!estadisticas) {
     return (
-      <div aria-busy="true" className={cn(TARJETA_DEL_PANEL, "p-8 text-center text-sm text-texto-2")}>
-        Cargando tu día...
+      <div aria-busy="true" className={cn(TARJETA_DEL_PANEL, RELLENO_DE_TARJETA, "space-y-4")}>
+        <span className="sr-only">Cargando tu día</span>
+        <Esqueleto className="h-5 w-1/3" />
+        <Esqueleto className="h-14 w-full rounded-campo" />
+        <div className="space-y-2">
+          {[0, 1, 2].map((cita) => (
+            <Esqueleto key={cita} className="h-[3.75rem] w-full rounded-[20px]" />
+          ))}
+        </div>
       </div>
     )
   }

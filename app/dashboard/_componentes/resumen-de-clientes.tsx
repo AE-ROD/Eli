@@ -2,6 +2,7 @@
 
 import { useId } from "react"
 import { Users } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { Boton } from "@/components/comunes/boton"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { EncabezadoDeTarjeta } from "@/components/panel/encabezado-de-tarjeta"
@@ -27,7 +28,16 @@ export function ResumenDeClientes({ estadisticas }: PropsDeResumenDeClientes) {
       <EncabezadoDeTarjeta
         id={idDelTitulo}
         titulo={frases.titulo}
-        subtitulo={estadisticas ? `${estadisticas.totalClientes} en total` : "Cargando..."}
+        subtitulo={
+          estadisticas ? (
+            `${estadisticas.totalClientes} en total`
+          ) : (
+            <span className="block py-[3px]">
+              <span className="sr-only">Cargando</span>
+              <Esqueleto className="h-3.5 w-24" />
+            </span>
+          )
+        }
         icono={{ figura: Users, color: "lila" }}
         accion={
           <Boton href="/dashboard/clientes" variante="enlace" tamano="sm">
@@ -42,7 +52,14 @@ export function ResumenDeClientes({ estadisticas }: PropsDeResumenDeClientes) {
         ) : (
           <div className="rounded-[20px] bg-lila-suave px-4 py-3.5 squircle">
             <p className="font-medium tabular-nums">
-              {estadisticas ? frases.total(estadisticas.totalClientes) : "—"}
+              {estadisticas ? (
+                frases.total(estadisticas.totalClientes)
+              ) : (
+                <>
+                  <span className="sr-only">Cargando</span>
+                  <Esqueleto className="h-4 w-1/2" />
+                </>
+              )}
             </p>
             {/* Sobre el lila, el gris secundario no llega a 4,5:1: el texto chico va en navy al 75%. */}
             <p className="mt-0.5 text-[13px] text-navy/75">

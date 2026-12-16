@@ -284,7 +284,12 @@ function SalaDeEspera({
   const frases = frasesDelInicioDeLaClinica(vocabularioDe(useRubroDelPanel()).palabras)
   const sala = datos?.salaDeEspera
   const resumen = !sala
-    ? "Cargando..."
+    ? (
+        <span className="block py-[3px]">
+          <span className="sr-only">Cargando</span>
+          <Esqueleto className="h-3.5 w-40" />
+        </span>
+      )
     : sala.cantidad === 0
       ? "Nadie esperando."
       : `${sala.cantidad === 1 ? "1 esperando" : `${sala.cantidad} esperando`}${

@@ -118,6 +118,33 @@ anticipación razonable (ver la sección 13).
   [[DÍAS DE AVISO DE CAMBIOS]] días de anticipación y no aplicará a un mes ya
   pagado. Si no estás de acuerdo, puedes cerrar la cuenta antes de que rija.
 
+### Códigos promocionales
+
+> POR CONFIRMAR CON EL ABOGADO: toda esta cláusula.
+
+Eli puede entregar códigos promocionales que regalan el plan Equipo por un
+tiempo (1, 3, 6 o 12 meses, según diga el código). Se rigen por estas reglas:
+
+- **Un solo uso.** Cada código se puede canjear una sola vez, por un solo
+  negocio. Una vez canjeado, no sirve de nuevo.
+- **Intransferible y sin valor en dinero.** No se puede vender, ni regalar a
+  otro negocio una vez canjeado, ni cambiar por dinero o por otro producto.
+- **Plazo para canjearlo.** Cada código se puede canjear hasta 7 días después de
+  que Eli lo crea. Pasado ese plazo, vence y no se puede usar. La fecha límite
+  se informa a quien lo recibe.
+- **Qué da.** El plan Equipo, con las condiciones de la sección 5, durante la
+  duración indicada en el código, contada desde que se canjea.
+- **Sin renovación gratuita.** Cuando termina esa duración, el código no se
+  renueva ni se prolonga.
+- **Al terminar.** Si el cobro ya existe, el negocio pasa a pagar el plan
+  mensual con las condiciones vigentes, salvo que antes dé de baja su plan o su
+  cuenta. Eli avisará con anticipación, por correo y en el panel, antes de
+  empezar a cobrar. No se cobra nada sin que el negocio haya aceptado
+  expresamente el plan, su precio y el medio de pago.
+- **Anulación.** Eli puede anular un código que todavía no se canjeó, por
+  ejemplo si se creó por error o si se está usando de forma abusiva. Un código
+  ya canjeado no se anula.
+
 ## 6. Uso aceptable
 
 Te comprometes a usar Eli sólo para administrar tu negocio y de acuerdo con la

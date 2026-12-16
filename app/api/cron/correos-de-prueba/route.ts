@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { llamadaDeCronAutorizada } from "@/lib/cron"
+import { cobroActivoDesde } from "@/lib/acceso"
 import { correoQueTocaHoy } from "@/lib/correos-de-prueba"
 import { SELECCION_PARA_CORREO, mandarCorreoDePrueba } from "@/lib/enviar-correo-de-prueba"
 import { registrarError } from "@/lib/registro-de-errores"
@@ -56,6 +57,7 @@ export async function GET(request: NextRequest) {
   let incompleto = false
   let cursor: string | undefined
   let fallo = false
+  const cobroActivo = cobroActivoDesde() !== null
 
   try {
     for (;;) {
@@ -79,7 +81,8 @@ export async function GET(request: NextRequest) {
         }
         revisados++
         const enviadosAntes = new Set(negocio.correosDeCuenta.map((correo) => correo.tipo))
-        const correo = correoQueTocaHoy(negocio, enviadosAntes, ahora)
+        const conCodigo = (negocio.codigosCanjeados?.length ?? 0) > 0
+        const correo = correoQueTocaHoy({ ...negocio, conCodigo, cobroActivo }, enviadosAntes, ahora)
         if (!correo) continue
 
         const resultado = await mandarCorreoDePrueba(negocio, correo)

@@ -14,6 +14,13 @@ vi.mock("@/lib/email", () => ({ enviarRecordatorio: (...args: unknown[]) => mock
 const base = crearBaseFalsa()
 vi.mock("@/lib/prisma", () => ({ prisma: base.prisma }))
 
+// Los topes de WhatsApp (por número y de la plataforma) se simulan: por defecto dejan pasar.
+const mockVerificarLimite = vi.fn()
+vi.mock("@/lib/rate-limit", () => ({
+  verificarLimite: (...args: unknown[]) => mockVerificarLimite(...args),
+  devolverLimite: vi.fn(async () => {}),
+}))
+
 const SECRETO = "secreto-del-cron-de-prueba"
 /** Martes 6 de octubre de 2026, 10:00 en Santiago. */
 const AHORA = new Date("2026-10-06T13:00:00.000Z")
@@ -22,11 +29,16 @@ const TELEFONO = "+56912345678"
 
 type Registro = Record<string, unknown>
 
-function escenario({ cliente = {}, envios = [], negocio = {} }: { cliente?: Registro; envios?: Registro[]; negocio?: Registro } = {}) {
+/** Las dos dueñas confirmaron su correo y los dos negocios están en su prueba: pueden mandar WhatsApp. */
+const CORREO_CONFIRMADO = new Date("2026-09-01T12:00:00.000Z")
+const PRUEBA_VIGENTE = new Date("2026-10-20T12:00:00.000Z")
+
+function escenario({ cliente = {}, envios = [], negocio = {}, duena = {} }: { cliente?: Registro; envios?: Registro[]; negocio?: Registro; duena?: Registro } = {}) {
   const datos = datosBase()
   base.reiniciar({
     ...datos,
-    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, ...negocio } : b)),
+    user: datos.user.map((u) => (u.id === "u-duena" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO, ...duena } : u.id === "u-otro" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO } : u)),
+    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, pruebaTerminaEl: PRUEBA_VIGENTE, ...negocio } : { ...b, pruebaTerminaEl: PRUEBA_VIGENTE })),
     customer: [
       { id: "c-lucia", businessId: NEGOCIO, name: "Lucía", lastName: "Pérez", email: "lucia@correo.test", phone: TELEFONO, whatsappConsentAt: new Date("2026-09-01"), ...cliente },
       { id: "c-otra", businessId: OTRO_NEGOCIO, name: "Otra", email: "otra@correo.test", phone: "+56911112222", whatsappConsentAt: new Date("2026-09-01") },
@@ -66,6 +78,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(AHORA)
   mockEnviarRecordatorio.mockResolvedValue({ data: { id: "correo-1" }, error: null })
+  mockVerificarLimite.mockResolvedValue({ permitido: true, restantes: 2 })
   mockFetch = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }))
   vi.stubGlobal("fetch", mockFetch)
   errores = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -152,16 +165,60 @@ describe("cron de recordatorios con WhatsApp", () => {
   })
 
   it.each([
-    ["Meta responde 400", () => new Response("{}", { status: 400 })],
-    ["Meta responde 503", () => new Response("{}", { status: 503 })],
-  ])("%s: el correo sale igual, el cron cuenta el envío y no se rompe", async (_caso, falla) => {
+    // Un 4xx dice que no salió: la fila se libera. Un 5xx no dice si salió: la fila se queda (no se cobra dos veces).
+    ["Meta responde 400", () => new Response("{}", { status: 400 }), 0],
+    ["Meta responde 503", () => new Response("{}", { status: 503 }), 2],
+  ])("%s: el correo sale igual, el cron cuenta el envío y no se rompe", async (_caso, falla, filas) => {
     prender()
     mockFetch.mockImplementation(async () => falla())
     const { status, cuerpo } = await correr()
     expect(status).toBe(200)
     expect(cuerpo).toMatchObject({ enviados: 2, fallidos: 0 })
     expect(mockEnviarRecordatorio).toHaveBeenCalledTimes(2)
+    expect(filasDeWhatsapp()).toHaveLength(filas)
+  })
+
+  it("dueña sin el correo confirmado: el correo sale y WhatsApp no (sólo el de ese negocio)", async () => {
+    prender()
+    escenario({ duena: { emailVerificadoEn: null } })
+    const { cuerpo } = await correr()
+    expect(cuerpo).toMatchObject({ enviados: 2 })
+    expect(aWhatsapp().map((e) => e.to)).toEqual(["56911112222"])
+  })
+
+  it("negocio sin acceso (prueba vencida, sin suscripción): el correo sale y WhatsApp no", async () => {
+    prender()
+    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") } })
+    const { cuerpo } = await correr()
+    expect(cuerpo).toMatchObject({ enviados: 2 })
+    expect(aWhatsapp().map((e) => e.to)).toEqual(["56911112222"])
+  })
+
+  it("con el limitador caído (falla cerrado) WhatsApp no sale, pero el correo sí", async () => {
+    prender()
+    mockVerificarLimite.mockResolvedValue({ permitido: false, restantes: 0 })
+    const { status, cuerpo } = await correr()
+    expect(status).toBe(200)
+    expect(cuerpo).toMatchObject({ enviados: 2, fallidos: 0 })
+    expect(mockEnviarRecordatorio).toHaveBeenCalledTimes(2)
+    expect(mockFetch).not.toHaveBeenCalled()
     expect(filasDeWhatsapp()).toHaveLength(0)
+  })
+
+  it("si el limitador lanza, tampoco sale WhatsApp y el correo sale igual", async () => {
+    prender()
+    mockVerificarLimite.mockRejectedValue(new Error("Upstash caído"))
+    const { cuerpo } = await correr()
+    expect(cuerpo).toMatchObject({ enviados: 2 })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("el servicio que va en el WhatsApp es el título de la cita limpio: sin enlaces ni saltos de línea", async () => {
+    prender()
+    await base.prisma.appointment.update({ where: { id: "cita-1" }, data: { title: "Corte\nentra a www.malo.cl ya" } })
+    await correr()
+    const deLucia = aWhatsapp().find((e) => e.to === "56912345678")
+    expect(deLucia.template.components[0].parameters[2].text).toBe("Corte entra a ya")
   })
 
   it("si fetch lanza (red caída), el correo sale igual", async () => {

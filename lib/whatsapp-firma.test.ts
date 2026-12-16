@@ -61,45 +61,69 @@ describe("apretón de manos", () => {
 })
 
 describe("payload de los botones", () => {
-  it("va y vuelve: la acción y el id de la cita", () => {
-    const confirmo = payloadDeBoton("confirmo", "cita-123")!
-    const noVoy = payloadDeBoton("no-voy", "cita-123")!
+  /** La hora de inicio de la cita cuando se manda el mensaje. */
+  const INICIO = new Date("2026-10-07T13:00:00.000Z")
+  const MS = INICIO.getTime()
+
+  it("va y vuelve: la acción, el id de la cita y su hora de inicio", () => {
+    const confirmo = payloadDeBoton("confirmo", "cita-123", INICIO)!
+    const noVoy = payloadDeBoton("no-voy", "cita-123", INICIO)!
     expect(confirmo.length).toBeLessThanOrEqual(128)
-    expect(leerPayloadDeBoton(confirmo)).toEqual({ accion: "confirmo", citaId: "cita-123" })
-    expect(leerPayloadDeBoton(noVoy)).toEqual({ accion: "no-voy", citaId: "cita-123" })
+    expect(confirmo).toMatch(new RegExp(`^eli:c:cita-123:${MS}:[A-Za-z0-9_-]{22}$`))
+    expect(leerPayloadDeBoton(confirmo)).toEqual({ accion: "confirmo", citaId: "cita-123", inicioMs: MS })
+    expect(leerPayloadDeBoton(noVoy)).toEqual({ accion: "no-voy", citaId: "cita-123", inicioMs: MS })
   })
 
-  it("el id solo, o con otra firma, no vale", () => {
+  it("con el id más largo que se firma (64) sigue cabiendo en los 128 de Meta", () => {
+    const largo = payloadDeBoton("confirmo", "x".repeat(64), new Date("2286-01-01T00:00:00.000Z"))!
+    expect(largo.length).toBeLessThanOrEqual(128)
+    expect(leerPayloadDeBoton(largo)).toMatchObject({ citaId: "x".repeat(64) })
+  })
+
+  it("el id solo, sin la hora, o con otra firma, no vale", () => {
     expect(leerPayloadDeBoton("cita-123")).toBeNull()
-    expect(leerPayloadDeBoton("eli:c:cita-123:")).toBeNull()
-    expect(leerPayloadDeBoton("eli:c:cita-123:aaaaaaaaaaaaaaaaaaaaaa")).toBeNull()
+    expect(leerPayloadDeBoton(`eli:c:cita-123:${MS}:`)).toBeNull()
+    expect(leerPayloadDeBoton(`eli:c:cita-123:${MS}:aaaaaaaaaaaaaaaaaaaaaa`)).toBeNull()
+    // El formato de antes (sin la hora) ya no se acepta.
+    const viejo = payloadDeBoton("confirmo", "cita-123", INICIO)!.replace(`:${MS}:`, ":")
+    expect(leerPayloadDeBoton(viejo)).toBeNull()
   })
 
-  it("cambiar el id, o la acción, de un payload firmado lo invalida", () => {
-    const confirmo = payloadDeBoton("confirmo", "cita-123")!
+  it("cambiar el id, la acción o la hora de un payload firmado lo invalida", () => {
+    const confirmo = payloadDeBoton("confirmo", "cita-123", INICIO)!
     expect(leerPayloadDeBoton(confirmo.replace("cita-123", "cita-124"))).toBeNull()
     expect(leerPayloadDeBoton(confirmo.replace(":c:", ":n:"))).toBeNull()
+    expect(leerPayloadDeBoton(confirmo.replace(`:${MS}:`, `:${MS + 3_600_000}:`))).toBeNull()
+    expect(leerPayloadDeBoton(confirmo.replace(`:${MS}:`, ":-1:"))).toBeNull()
+  })
+
+  it("la misma cita en otra hora lleva otra firma", () => {
+    const antes = payloadDeBoton("confirmo", "cita-123", INICIO)!
+    const despues = payloadDeBoton("confirmo", "cita-123", new Date(MS + 3_600_000))!
+    expect(antes.split(":")[4]).not.toBe(despues.split(":")[4])
   })
 
   it("firmado con otro secreto no vale", () => {
-    const confirmo = payloadDeBoton("confirmo", "cita-123")!
+    const confirmo = payloadDeBoton("confirmo", "cita-123", INICIO)!
     vi.stubEnv("WHATSAPP_APP_SECRET", "otro")
     expect(leerPayloadDeBoton(confirmo)).toBeNull()
   })
 
-  it.each([null, undefined, 5, {}, "", "eli:c:a:b:c", "x".repeat(300)])("basura (%s): null", (basura) => {
+  it.each([null, undefined, 5, {}, "", "eli:c:a:b:c", "eli:c:a:1:b:c", "eli:c:a:1e3:bbbbbbbbbbbbbbbbbbbbbb", "x".repeat(300)])("basura (%s): null", (basura) => {
     expect(leerPayloadDeBoton(basura)).toBeNull()
   })
 
   it("con WhatsApp apagado, ni se firma ni se lee", () => {
-    const confirmo = payloadDeBoton("confirmo", "cita-123")!
+    const confirmo = payloadDeBoton("confirmo", "cita-123", INICIO)!
     vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "")
-    expect(payloadDeBoton("confirmo", "cita-123")).toBeNull()
+    expect(payloadDeBoton("confirmo", "cita-123", INICIO)).toBeNull()
     expect(leerPayloadDeBoton(confirmo)).toBeNull()
   })
 
-  it("un id con caracteres raros no se firma", () => {
-    expect(payloadDeBoton("confirmo", "a:b")).toBeNull()
-    expect(payloadDeBoton("confirmo", "")).toBeNull()
+  it("un id con caracteres raros, o una hora inválida, no se firma", () => {
+    expect(payloadDeBoton("confirmo", "a:b", INICIO)).toBeNull()
+    expect(payloadDeBoton("confirmo", "", INICIO)).toBeNull()
+    expect(payloadDeBoton("confirmo", "cita-123", new Date("no es fecha"))).toBeNull()
+    expect(payloadDeBoton("confirmo", "cita-123", new Date(-1))).toBeNull()
   })
 })

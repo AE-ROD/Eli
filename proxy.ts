@@ -28,6 +28,7 @@ const PREFIJOS_SIN_LIMITE_DE_PANEL = [
   "/api/correos/baja-de-cliente", // Baja de los correos promocionales de un cliente: por token firmado, sin sesión; su propio límite por IP
   "/api/sala/publica", // Sala de espera para el televisor: por token en el enlace, sin sesión; su propio límite por IP (`salaPublica`)
   "/api/whatsapp/webhook", // Lo llama Meta, sin sesión: la firma del cuerpo es la barrera, y su propio límite por IP
+  "/api/pasarela/mercadopago/webhook", // Lo llama Mercado Pago, sin sesión: la firma `x-signature` es la barrera, y su propio límite por IP (`webhookDePagos`)
 ]
 
 /**
@@ -37,6 +38,39 @@ const PREFIJOS_SIN_LIMITE_DE_PANEL = [
  * entera, a la vista.
  */
 const cubre = (pathname: string, prefijo: string) => pathname === prefijo || pathname.startsWith(`${prefijo}/`)
+
+/**
+ * Con el negocio en modo sólo lectura (cobro encendido y sin acceso,
+ * `lib/acceso.ts`), las escrituras a la API del panel se bloquean con 402,
+ * salvo estos prefijos: la sesión, la cuenta y el pago (para poder activar el
+ * plan o canjear un código, que es justo lo que reabre el acceso), el
+ * soporte, la plataforma y WhatsApp. El cron, la reserva pública
+ * (`/api/reservar`) y la sala pública (`/api/sala/publica`) ni llegan acá: ya
+ * quedaron fuera de `esRutaDePanel`, no dependen de la dueña.
+ */
+const PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO = [
+  "/api/auth",
+  "/api/cuenta",
+  "/api/suscripcion",
+  "/api/soporte",
+  "/api/plataforma",
+  "/api/cron",
+  "/api/whatsapp",
+  "/api/reservar",
+  "/api/sala/publica",
+]
+
+const METODOS_DE_ESCRITURA = new Set(["POST", "PUT", "PATCH", "DELETE"])
+
+/** El mensaje y el código que la pantalla reconoce (`codigo: "sin-acceso"`). */
+export const MENSAJE_SIN_ACCESO = "Tu prueba terminó. Activa tu plan para seguir agendando; tus datos están a salvo."
+
+function esEscrituraBloqueadaSinAcceso(pathname: string, method: string): boolean {
+  return (
+    METODOS_DE_ESCRITURA.has(method.toUpperCase()) &&
+    !PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO.some((prefijo) => cubre(pathname, prefijo))
+  )
+}
 
 function esRutaDePanel(pathname: string): boolean {
   return pathname.startsWith("/api/") && !PREFIJOS_SIN_LIMITE_DE_PANEL.some((prefijo) => cubre(pathname, prefijo))
@@ -202,6 +236,12 @@ async function decidir(req: NextRequest, continuar: () => NextResponse): Promise
         { error: "Demasiadas solicitudes, esperá un momento e intentá de nuevo" },
         { status: 429 }
       )
+    }
+    // Modo sólo lectura: lo calcula `lib/auth.ts` al revalidar el token (cada 5
+    // minutos y al canjear un código o pagar, con `update()`). Sin la marca, o
+    // con el cobro apagado, nada cambia.
+    if (token?.sinAcceso === true && esEscrituraBloqueadaSinAcceso(pathname, req.method)) {
+      return NextResponse.json({ error: MENSAJE_SIN_ACCESO, codigo: "sin-acceso" }, { status: 402 })
     }
     return continuar()
   }

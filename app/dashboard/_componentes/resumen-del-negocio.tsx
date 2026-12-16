@@ -1,6 +1,7 @@
 "use client"
 
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { FONDO_FUERTE } from "@/components/comunes/colores-de-modulo"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { RELLENO_DE_TARJETA, TARJETA_DEL_PANEL, TITULO_DE_TARJETA } from "@/components/panel/estilos"
@@ -22,37 +23,45 @@ export function ResumenDelNegocio({ estadisticas }: PropsDeResumenDelNegocio) {
   // "Pacientes" en una clínica dental, "Horas agendadas hoy" en un salón.
   const frases = frasesDelInicio(vocabularioDe(useRubroDelPanel()).palabras)
 
-  const renglones = [
+  // Mientras llegan, un bloque gris con la altura de la cifra (text-sm).
+  const cargando: ReactNode = (
+    <>
+      <span className="sr-only">Cargando</span>
+      <Esqueleto className="h-3.5 w-10" />
+    </>
+  )
+
+  const renglones: { etiqueta: string; valor: ReactNode; color: string }[] = [
     {
       etiqueta: frases.estadisticas.citasHoy,
-      valor: estadisticas?.citasHoy ?? "—",
+      valor: estadisticas ? estadisticas.citasHoy : cargando,
       color: FONDO_FUERTE.azul,
     },
     {
       etiqueta: frases.resumenDelNegocio.totalDeClientes,
-      valor: estadisticas?.totalClientes ?? "—",
+      valor: estadisticas ? estadisticas.totalClientes : cargando,
       color: FONDO_FUERTE.lila,
     },
-    // Sin cifras aún se muestra el guion; con las cifras cargadas, el renglón
+    // Sin cifras aún se muestra el gris; con las cifras cargadas, el renglón
     // se omite del todo si el endpoint no mandó ingresos.
     ...(!estadisticas || conIngresos
       ? [
           {
             etiqueta: "Ingresos este mes",
-            valor: estadisticas ? formatearMonto(estadisticas.ingresosMes ?? 0) : "—",
+            valor: estadisticas ? formatearMonto(estadisticas.ingresosMes ?? 0) : cargando,
             color: FONDO_FUERTE.lima,
           },
         ]
       : []),
     {
       etiqueta: frases.resumenDelNegocio.clientesNuevosEsteMes,
-      valor: estadisticas?.clientesNuevosMes ?? "—",
+      valor: estadisticas ? estadisticas.clientesNuevosMes : cargando,
       color: FONDO_FUERTE.lila,
     },
   ]
 
   return (
-    <section aria-labelledby={idDelTitulo} className={cn(TARJETA_DEL_PANEL, RELLENO_DE_TARJETA)}>
+    <section aria-labelledby={idDelTitulo} aria-busy={!estadisticas || undefined} className={cn(TARJETA_DEL_PANEL, RELLENO_DE_TARJETA)}>
       <h2 id={idDelTitulo} className={TITULO_DE_TARJETA}>
         {conIngresos ? frases.resumenDelNegocio.titulo : "Tu resumen"}
       </h2>

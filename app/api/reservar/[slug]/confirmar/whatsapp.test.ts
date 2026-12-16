@@ -12,6 +12,7 @@ import { cuerpoDePrueba } from "@/pruebas/pedidos"
 vi.mock("@/lib/rate-limit", () => ({
   obtenerIp: () => "203.0.113.7",
   verificarLimite: vi.fn(async () => ({ permitido: true, restantes: 9 })),
+  devolverLimite: vi.fn(async () => {}),
 }))
 
 const correos = vi.hoisted(() => ({
@@ -43,11 +44,16 @@ function prender() {
   vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "verify")
 }
 
-function escenario(negocio: Record<string, unknown> = {}) {
+/** La dueña confirmó su correo y el negocio está en su prueba: puede mandar WhatsApp. */
+const CORREO_CONFIRMADO = new Date("2029-12-01T12:00:00.000Z")
+const PRUEBA_VIGENTE = new Date("2030-01-15T12:00:00.000Z")
+
+function escenario(negocio: Record<string, unknown> = {}, duena: Record<string, unknown> = {}) {
   const datos = datosBase()
   base.reiniciar({
     ...datos,
-    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, ...negocio } : b)),
+    user: datos.user.map((u) => (u.id === "u-duena" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO, ...duena } : u)),
+    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, pruebaTerminaEl: PRUEBA_VIGENTE, ...negocio } : b)),
     workSchedule: [{ id: "h", businessId: NEGOCIO, memberId: null, dayOfWeek: 1, startTime: "09:00", endTime: "18:00" }],
   })
 }
@@ -135,7 +141,8 @@ describe("confirmación de la reserva por WhatsApp", () => {
     const datos = datosBase()
     base.reiniciar({
       ...datos,
-      business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, porConfirmarTrasFaltas: 1 } : b)),
+      user: datos.user.map((u) => (u.id === "u-duena" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO } : u)),
+      business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, porConfirmarTrasFaltas: 1, pruebaTerminaEl: PRUEBA_VIGENTE } : b)),
       customer: [
         ...datos.customer,
         { id: "c-faltona", businessId: NEGOCIO, name: "Lucía", lastName: "Pérez", email: "lucia@correo.test", phone: "+56912345678", whatsappConsentAt: new Date("2029-06-01") },
@@ -160,7 +167,37 @@ describe("confirmación de la reserva por WhatsApp", () => {
     await expect(correrTareas()).resolves.toBeUndefined()
     expect(status).toBe(201)
     expect(base.buscar("appointment", { id: cuerpo.citaId })).toHaveLength(1)
+    // Con la red cortada no se sabe si salió: la fila se queda para no mandarlo (y cobrarlo) dos veces.
+    expect(filasDeWhatsapp()).toHaveLength(1)
+  })
+
+  it("si Meta lo rechaza (4xx): la reserva sale igual y la fila se libera", async () => {
+    prender()
+    mockFetch.mockResolvedValue(new Response("{}", { status: 400 }))
+    const { status } = await reservar({ telefono: "912345678", whatsappConsentimiento: true })
+    await correrTareas()
+    expect(status).toBe(201)
     expect(filasDeWhatsapp()).toHaveLength(0)
+  })
+
+  it("con la dueña sin el correo confirmado: la reserva y el correo salen, WhatsApp no", async () => {
+    prender()
+    escenario({}, { emailVerificadoEn: null })
+    const { status } = await reservar({ telefono: "912345678", whatsappConsentimiento: true })
+    await correrTareas()
+    expect(status).toBe(201)
+    expect(correos.cliente).toHaveBeenCalledTimes(1)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it("con el negocio sin acceso (prueba vencida, sin suscripción): la reserva y el correo salen, WhatsApp no", async () => {
+    prender()
+    escenario({ pruebaTerminaEl: new Date("2029-12-01T00:00:00Z") })
+    const { status } = await reservar({ telefono: "912345678", whatsappConsentimiento: true })
+    await correrTareas()
+    expect(status).toBe(201)
+    expect(correos.cliente).toHaveBeenCalledTimes(1)
+    expect(mockFetch).not.toHaveBeenCalled()
   })
 
   it("si `after` no se puede programar, la reserva no se rompe", async () => {

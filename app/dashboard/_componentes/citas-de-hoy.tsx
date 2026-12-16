@@ -35,7 +35,15 @@ export function CitasDeHoy({ citas, zona, className }: PropsDeCitasDeHoy) {
       <EncabezadoDeTarjeta
         id={idDelTitulo}
         titulo={frases.titulo}
-        subtitulo={citas ? frases.resumen(citas.length) : "Cargando..."}
+        subtitulo={
+          citas ? (
+            frases.resumen(citas.length)
+          ) : (
+            <span className="block py-[3px]">
+              <Esqueleto className="h-3.5 w-28" />
+            </span>
+          )
+        }
         icono={{ figura: CalendarDays, color: "azul" }}
         accion={
           <Boton href="/dashboard/agenda" variante="enlace" tamano="sm">

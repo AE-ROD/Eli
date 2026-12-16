@@ -19,6 +19,7 @@ import { SeccionSalaDeEspera } from "./_componentes/seccion-sala-de-espera"
 import { GruposDeConfiguracion, type SeccionDeConfiguracion } from "./_componentes/grupos-de-configuracion"
 import { SeccionSillones } from "./_componentes/seccion-sillones"
 import { SeccionLaboratorios } from "./_componentes/seccion-laboratorios"
+import { cobroActivoDesde } from "@/lib/acceso"
 import { SeccionPlan } from "./_componentes/seccion-plan"
 import { SeccionSedes } from "./_componentes/seccion-sedes"
 import { SeccionMiFoto } from "./_componentes/seccion-mi-foto"
@@ -345,6 +346,7 @@ export default async function PaginaConfiguracion() {
           plan={planDelNegocio}
           integrantes={pagina?.members.length ?? 0}
           invitacionesPendientes={invitacionesPendientes}
+          cobroActivo={cobroActivoDesde() !== null}
         />
       ),
     })

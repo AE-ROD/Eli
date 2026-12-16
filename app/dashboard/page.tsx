@@ -21,11 +21,11 @@ import { leerInvitacion, type DatosDeInvitacion } from "@/lib/invitar-negocios"
 import { Aviso } from "@/components/panel/aviso"
 import { BarraSuperior } from "@/components/panel/barra-superior"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
-import { TARJETA_DEL_PANEL } from "@/components/panel/estilos"
 import { fechaLargaEn } from "@/lib/fechas"
-import { cn } from "@/lib/utils"
 import { vocabularioDe } from "@/lib/vocabulario"
 import { frasesDelInicio } from "./_frases"
+import { FRASES_DE_CARGA } from "./_frases-de-carga"
+import { CuerpoDelInicioCargando } from "./_componentes/esqueleto-de-pantalla"
 import { leerEstadisticas, type EstadisticasDelPanel } from "./_datos"
 import { VistaDiaProfesional } from "./_componentes/vista-dia-profesional"
 import { EstadisticasDelNegocio } from "./_componentes/estadisticas-del-negocio"
@@ -130,8 +130,13 @@ export default function PaginaPanel() {
         {aviso && <Aviso>{aviso}</Aviso>}
 
         {!rolConocido ? (
-          <div aria-busy="true" className={cn(TARJETA_DEL_PANEL, "p-8 text-center text-sm text-texto-2")}>
-            Cargando...
+          <div aria-busy="true">
+            <p role="status" className="sr-only">
+              {FRASES_DE_CARGA.inicio}
+            </p>
+            <div aria-hidden="true">
+              <CuerpoDelInicioCargando />
+            </div>
           </div>
         ) : verPanelDeSuDia ? (
           <>

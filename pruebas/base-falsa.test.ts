@@ -186,7 +186,7 @@ describe("base falsa: NOT, has y _count", () => {
 
 describe("base falsa: lanza ante lo que no entiende (F-018)", () => {
   it.each([
-    ["un operador desconocido", { customerName: { contains: "Mar" } }],
+    ["un operador desconocido", { customerName: { startsWith: "Mar" } }],
     ["un campo que no existe", { nombre: "María" }],
     ["has sobre un campo que no es una lista", { customerName: { has: "María" } }],
     ["un operador de relación desconocido", { services: { algunos: { memberId: "m1" } } }],

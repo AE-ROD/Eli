@@ -5,6 +5,7 @@ import { tokenDeBaja } from "@/lib/baja-de-correos"
 import type { CorreoQueToca } from "@/lib/correos-de-prueba"
 import { diasEntre, fechaYMinutosEn, zonaDelNegocio } from "@/lib/zona-horaria"
 import { registrarError } from "@/lib/registro-de-errores"
+import { cobroActivoDesde } from "@/lib/acceso"
 import { urlBase } from "@/lib/url-base"
 
 /**
@@ -39,6 +40,8 @@ export const SELECCION_PARA_CORREO = {
   recibeCorreosDePrueba: true,
   user: { select: { id: true, name: true, email: true, correosDesactivados: true, emailVerificadoEn: true } },
   correosDeCuenta: { select: { tipo: true } },
+  // Para decir "plan gratis" y no "prueba" a quien llegó con un código.
+  codigosCanjeados: { select: { id: true }, take: 1 },
 } satisfies Prisma.BusinessSelect
 
 export type NegocioParaCorreo = Prisma.BusinessGetPayload<{ select: typeof SELECCION_PARA_CORREO }>
@@ -84,6 +87,10 @@ export async function mandarCorreoDePrueba(
       enlaceDeBaja: `${base}/baja-de-correos/${tokenDeBaja(negocio.user.id)}`,
       ultimoDia: correo.ultimoDia,
       diasRestantes: correo.diasRestantes,
+      // Con el cobro apagado estos tres no cambian nada del texto de siempre (salvo "plan gratis" para quien canjeó un código).
+      cobroActivo: cobroActivoDesde() !== null,
+      conCodigo: (negocio.codigosCanjeados?.length ?? 0) > 0,
+      enlacePlan: `${base}/dashboard/plan`,
     })
     if (resultado?.error) {
       // Sólo el código de Resend: su mensaje puede repetir el destinatario.

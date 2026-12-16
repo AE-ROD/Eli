@@ -668,6 +668,13 @@ export const puedeGestionarSedes = (actor: Actor | null): boolean => esDueño(ac
 /** Cambiar el plan del negocio: lo paga la dueña, así que sólo ella. */
 export const puedeCambiarDePlan = esDueño
 
+/**
+ * Canjear un código promocional (`POST /api/cuenta/codigo`): cambia el plan y
+ * el acceso del negocio, que paga la dueña, así que sólo ella. El encargado y
+ * los profesionales no, aunque tengan el código en la mano.
+ */
+export const puedeCanjearCodigo = esDueño
+
 // ─── Clínica dental (rubro "odontologia") ────────────────────────────────────
 //
 // Todo lo clínico existe sólo en un negocio dental: en un salón, una barbería

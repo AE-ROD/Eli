@@ -124,6 +124,20 @@ Además:
 19. **Clientes importados.** El negocio puede subir contactos desde un archivo o
     desde la agenda de su teléfono. El texto lo hace responsable de tener
     derecho a esos datos. Confirmar que basta.
+20. **Códigos promocionales** (Términos, sección 5, "Códigos promocionales"):
+    un solo uso, intransferible, sin valor en dinero, 7 días para canjearlo, plan
+    Equipo por la duración del código, sin renovación gratuita, y paso a cobro
+    mensual al terminar salvo que el negocio se dé de baja. Confirmar que se
+    puede anular un código no canjeado y que la redacción cumple la Ley 19.496
+    (promociones y ofertas).
+21. **Qué ve el administrador de la plataforma** (Política de privacidad,
+    sección A.2 bis): el nombre y el correo de la persona que administra cada
+    negocio, el plan y su estado, para darle seguimiento y soporte, y los
+    correos de acompañamiento con enlace para dejar de recibirlos. Confirmar la
+    base de licitud (interés legítimo o contrato), que baste el aviso en la
+    política, y si esos correos de acompañamiento necesitan consentimiento
+    aparte. El administrador nunca ve clientes, citas, cobros, fichas ni
+    teléfonos.
 
 ---
 

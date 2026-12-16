@@ -49,19 +49,28 @@ export function ahorroDelPaquete(priceCents: number, sesiones: number, precioSue
 }
 
 /**
+ * Suma `meses` calendario a una fecha, en UTC: el mismo día del mes (un 31 que
+ * no existe en el mes de destino cae en su último día). Lo usan la vigencia de
+ * un paquete y el canje de un código promocional.
+ */
+export function sumarMeses(desde: Date, meses: number): Date {
+  const resultado = new Date(desde)
+  const dia = resultado.getUTCDate()
+  resultado.setUTCDate(1)
+  resultado.setUTCMonth(resultado.getUTCMonth() + meses)
+  const ultimoDia = new Date(Date.UTC(resultado.getUTCFullYear(), resultado.getUTCMonth() + 1, 0)).getUTCDate()
+  resultado.setUTCDate(Math.min(dia, ultimoDia))
+  return resultado
+}
+
+/**
  * Hasta cuándo vale un paquete vendido en `vendidoAt`: el mismo día del mes,
  * `meses` después (un 31 que no existe en el mes de destino cae en su último
  * día). Sin vigencia, `null`: no vence.
  */
 export function venceAtDe(vendidoAt: Date, meses: number | null): Date | null {
   if (!meses) return null
-  const vence = new Date(vendidoAt)
-  const dia = vence.getUTCDate()
-  vence.setUTCDate(1)
-  vence.setUTCMonth(vence.getUTCMonth() + meses)
-  const ultimoDia = new Date(Date.UTC(vence.getUTCFullYear(), vence.getUTCMonth() + 1, 0)).getUTCDate()
-  vence.setUTCDate(Math.min(dia, ultimoDia))
-  return vence
+  return sumarMeses(vendidoAt, meses)
 }
 
 export type EstadoDelPaquete = "activo" | "agotado" | "vencido" | "devuelto" | "anulado"

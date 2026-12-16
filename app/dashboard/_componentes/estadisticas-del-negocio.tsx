@@ -1,12 +1,13 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { CalendarDays, Users, DollarSign, type LucideIcon } from "lucide-react"
 import { formatearHora } from "@/lib/fechas"
 import { formatearMonto } from "@/lib/dinero"
 import type { ColorDeModulo } from "@/lib/modulos"
 import { vocabularioDe } from "@/lib/vocabulario"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
-import { TarjetaEstadistica } from "./tarjeta-estadistica"
+import { TarjetaEstadistica, ValorCargando } from "./tarjeta-estadistica"
 import { puedeVerIngresos, type EstadisticasDelPanel } from "../_datos"
 import { frasesDelInicio } from "../_frases"
 
@@ -14,7 +15,7 @@ type FrasesDeLasEstadisticas = ReturnType<typeof frasesDelInicio>["estadisticas"
 
 interface Tarjeta {
   titulo: string
-  valor: string | number
+  valor: ReactNode
   icono: LucideIcon
   /** El de la agenda para las citas, el de clientes y el de reportes para lo cobrado. */
   color: ColorDeModulo
@@ -75,12 +76,12 @@ function procedenciaDeIngresos(estadisticas: EstadisticasDelPanel, frases: Frase
  * decía "activos" y no lo eran), y "Citas hoy" u "Horas agendadas hoy".
  */
 
-/** Mientras cargan, las tres tarjetas con un guion: nunca un cero que no es cierto. */
+/** Mientras cargan, las tres tarjetas con la cifra en gris: nunca un cero que no es cierto. */
 function tarjetasCargando(frases: FrasesDeLasEstadisticas): Tarjeta[] {
   return [
-    { titulo: frases.citasHoy, valor: "—", icono: CalendarDays, color: "azul" },
-    { titulo: frases.totalDeClientes, valor: "—", icono: Users, color: "lila" },
-    { titulo: "Ingresos del mes", valor: "—", icono: DollarSign, color: "lima" },
+    { titulo: frases.citasHoy, valor: <ValorCargando />, icono: CalendarDays, color: "azul" },
+    { titulo: frases.totalDeClientes, valor: <ValorCargando />, icono: Users, color: "lila" },
+    { titulo: "Ingresos del mes", valor: <ValorCargando />, icono: DollarSign, color: "lima" },
   ]
 }
 

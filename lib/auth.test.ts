@@ -9,6 +9,7 @@ import "bcryptjs"
 
 const prismaMock = {
   user: { findUnique: vi.fn(), create: vi.fn() },
+  business: { findUnique: vi.fn() },
 }
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }))
@@ -856,5 +857,88 @@ describe("límite de intentos de login dentro de authorize (A1)", () => {
 
     expect(usuario).toMatchObject({ id: "usuario-1", contexto: null, contextos: 3, tieneNegocioPropio: true, businessId: null })
     comparar.mockRestore()
+  })
+})
+
+describe("modo sólo lectura en el token (COBRO_ACTIVO_DESDE)", () => {
+  const DIA = 24 * 60 * 60 * 1000
+  const cobroDesde = new Date(AHORA - 100 * DIA).toISOString()
+  /** Lo que lee `leerAcceso`: un negocio nuevo (creado después del cobro) con la prueba vencida o vigente. */
+  const negocioConPrueba = (terminaEn: number, extra: Record<string, unknown> = {}) => ({
+    createdAt: new Date(AHORA - 50 * DIA),
+    pruebaTerminaEl: new Date(terminaEn),
+    suscripcion: null,
+    codigosCanjeados: [],
+    ...extra,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(AHORA)
+    prismaMock.user.findUnique.mockResolvedValue(usuarioMiembro("worker"))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    prismaMock.user.findUnique.mockReset()
+    prismaMock.business.findUnique.mockReset()
+  })
+
+  it("con el cobro apagado no consulta el acceso y el token no trae la marca (igual que hoy)", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+
+    const { token } = await leerSesion(tokenDeProfesional(6))
+
+    expect(prismaMock.business.findUnique).not.toHaveBeenCalled()
+    expect("sinAcceso" in token).toBe(false)
+  })
+
+  it("con el cobro encendido y la prueba vencida, el token queda marcado", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde)
+    prismaMock.business.findUnique.mockResolvedValue(negocioConPrueba(AHORA - DIA))
+
+    const { token } = await leerSesion(tokenDeProfesional(6))
+
+    expect(prismaMock.business.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "negocio-1" } }))
+    expect(token.sinAcceso).toBe(true)
+  })
+
+  it("con acceso (prueba vigente) no hay marca; y si recupera el acceso, la marca se quita", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde)
+    prismaMock.business.findUnique.mockResolvedValue(negocioConPrueba(AHORA + 3 * DIA))
+
+    const { token } = await leerSesion(tokenDeProfesional(6, { sinAcceso: true }))
+
+    expect("sinAcceso" in token).toBe(false)
+  })
+
+  it("dentro de los 5 minutos no vuelve a consultar: la marca se queda como estaba", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde)
+
+    const { token } = await leerSesion(tokenDeProfesional(2, { sinAcceso: true }))
+
+    expect(prismaMock.business.findUnique).not.toHaveBeenCalled()
+    expect(token.sinAcceso).toBe(true)
+  })
+
+  it("si la consulta del acceso falla, la sesión conserva lo que tenía", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    prismaMock.business.findUnique.mockRejectedValue(new Error("base caída"))
+
+    const { token } = await leerSesion(tokenDeProfesional(6, { sinAcceso: true }))
+
+    expect(token.sinAcceso).toBe(true)
+  })
+
+  it("quien ya no tiene negocio pierde también la marca", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", cobroDesde)
+    prismaMock.user.findUnique.mockResolvedValue(usuarioMiembro("worker", { memberships: [] }))
+
+    const { token } = await leerSesion(tokenDeProfesional(6, { sinAcceso: true }))
+
+    expect("sinAcceso" in token).toBe(false)
   })
 })

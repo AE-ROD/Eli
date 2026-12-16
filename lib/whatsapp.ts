@@ -90,6 +90,24 @@ export type ErrorDeWhatsapp =
 
 const fallo = (error: ErrorDeWhatsapp, reintentable = false): ResultadoDeWhatsapp => ({ ok: false, error, reintentable })
 
+/**
+ * Los fallos que NO dicen si el mensaje salió: el pedido ya partió hacia Meta
+ * y no hay una respuesta clara de que lo rechazó. Pasado el tiempo de espera,
+ * con la red cortada (no se sabe si antes o después de que Meta lo recibiera),
+ * con un 5xx (Meta pudo haberlo encolado) o con un 200 ilegible, el mensaje
+ * pudo llegar y cobrarse. Reintentarlo podría mandarlo (y cobrarlo) dos veces.
+ *
+ * Los demás SÍ dicen que no salió: los que ni llegaron a pedirse (apagado,
+ * teléfono, plantilla, texto vacío) y los 4xx con que Meta lo rechaza
+ * (validación, o 429 por su propio límite).
+ */
+const FALLOS_AMBIGUOS: ReadonlySet<ErrorDeWhatsapp> = new Set<ErrorDeWhatsapp>(["tiempo-agotado", "sin-conexion", "servidor-de-meta", "respuesta-ilegible"])
+
+/** ¿El mensaje pudo haber salido pese a este fallo? Ver `FALLOS_AMBIGUOS`. */
+export function falloAmbiguo(resultado: ResultadoDeWhatsapp): boolean {
+  return !resultado.ok && FALLOS_AMBIGUOS.has(resultado.error)
+}
+
 export type BotonParaEnviar =
   | { tipo: "respuesta-rapida"; indice: number; payload: string }
   | { tipo: "enlace"; indice: number; sufijo: string }

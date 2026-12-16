@@ -1,7 +1,8 @@
 "use client"
 
 import { useRef, useEffect, useId, useState } from "react"
-import { ArrowLeft, Calendar, EllipsisVertical, LoaderCircle, Phone, Send, Smile, Video } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
+import { ArrowLeft, Calendar, EllipsisVertical, Phone, Send, Smile, Video } from "lucide-react"
 import { AvatarUsuario } from "@/components/panel/avatar-usuario"
 import { CAMPO } from "@/components/panel/estilos"
 import { cn } from "@/lib/utils"
@@ -116,9 +117,11 @@ export function AreaChat({ conversacion, mensajes, cargando, onEnviar, onVolver,
       {/* Mensajes */}
       <div ref={mensajesRef} aria-busy={cargando || undefined} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-5">
         {cargando ? (
-          <div className="flex justify-center py-8">
-            <LoaderCircle className="size-6 animate-spin text-navy" aria-hidden="true" />
+          <div className="space-y-3">
             <span className="sr-only">Cargando los mensajes...</span>
+            <Esqueleto className="h-10 w-3/5 rounded-[16px]" />
+            <Esqueleto className="ml-auto h-10 w-1/2 rounded-[16px]" />
+            <Esqueleto className="h-10 w-2/3 rounded-[16px]" />
           </div>
         ) : burbujas.length === 0 ? (
           <p className="py-8 text-center text-sm text-texto-2">Sin mensajes aún. ¡Sé el primero en escribir!</p>

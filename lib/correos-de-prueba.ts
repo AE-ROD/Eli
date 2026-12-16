@@ -28,13 +28,19 @@ import { diasEntre, fechaYMinutosEn, zonaDelNegocio } from "@/lib/zona-horaria"
  * - "termina-hoy": sólo el último día de la prueba, aunque a esa hora la
  *   prueba ya haya vencido.
  *
- * Una prueba extendida (un referido corre `pruebaTerminaEl`) mueve las
- * ventanas de los avisos de fin. Si "quedan-3-dias" ya se mandó antes de la
- * extensión no se repite: el candado es uno por negocio y tipo.
+ * - "plan-gratis-7-dias": sólo con el cobro encendido y un código canjeado.
+ *   Un plan gratis largo (de 1 a 12 meses) termina de verdad: se avisa una vez
+ *   cuando faltan entre 4 y 7 días (los 3 últimos los cubre "quedan-3-dias").
+ *
+ * Todo cuenta desde `pruebaTerminaEl`, nunca desde la creación: una prueba
+ * extendida (un referido o un código corren `pruebaTerminaEl`) mueve las
+ * ventanas de los avisos de fin, y con un código de 12 meses no sale "termina
+ * hoy" a los 7 días. Si "quedan-3-dias" o "termina-hoy" ya se mandaron antes
+ * de la extensión no se repiten: el candado es uno por negocio y tipo.
  *
  * Un día, un correo: si hay más de uno pendiente se manda el más urgente
- * ("termina-hoy" > "quedan-3-dias" > "bienvenida" > "consejo") y el resto
- * queda para el día siguiente, si su ventana sigue abierta.
+ * ("termina-hoy" > "quedan-3-dias" > "plan-gratis-7-dias" > "bienvenida" >
+ * "consejo") y el resto queda para el día siguiente, si su ventana sigue abierta.
  */
 
 /** Desde qué día (contado desde la creación, 0 = el mismo día) va el consejo. */
@@ -43,11 +49,18 @@ export const DIA_DEL_CONSEJO = 3
 /** Cuántos días antes del último día de la prueba se abre el aviso de fin. */
 export const DIAS_DE_AVISO_DE_FIN = 3
 
+/** Cuántos días antes del fin se avisa a quien tiene un plan gratis por código. */
+export const DIAS_DE_AVISO_DEL_PLAN_GRATIS = 7
+
 export interface NegocioEnPrueba {
   createdAt: Date
   pruebaTerminaEl: Date
   /** `Business.timezone`; una zona inválida cae en el default. */
   timezone: string | null
+  /** El negocio canjeó un código promocional (`CodigoPromocional.canjeadoPorId`). */
+  conCodigo?: boolean
+  /** El cobro está encendido (`COBRO_ACTIVO_DESDE`). Sin él no hay aviso de "plan gratis": nada termina. */
+  cobroActivo?: boolean
 }
 
 export interface CorreoQueToca {
@@ -91,6 +104,10 @@ export function correoQueTocaHoy(
 
   if (diasRestantes <= DIAS_DE_AVISO_DE_FIN) {
     return pendiente("quedan-3-dias") ? toca("quedan-3-dias") : null
+  }
+
+  if (negocio.cobroActivo && negocio.conCodigo && diasRestantes <= DIAS_DE_AVISO_DEL_PLAN_GRATIS && pendiente("plan-gratis-7-dias")) {
+    return toca("plan-gratis-7-dias")
   }
 
   if (diasDesdeCreacion >= 1 && pendiente("bienvenida")) return toca("bienvenida")

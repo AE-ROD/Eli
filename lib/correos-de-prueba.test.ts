@@ -171,3 +171,57 @@ describe("correoQueTocaHoy: prueba extendida y casos raros", () => {
     expect(correoQueTocaHoy(corta, conBienvenida, alas10(23))).toMatchObject({ tipo: "quedan-3-dias", diasRestantes: 1 })
   })
 })
+
+describe("correoQueTocaHoy: un código que corre el fin de la prueba", () => {
+  const ZONA = "America/Santiago"
+  const creado = new Date("2027-01-10T15:00:00Z")
+  const dias = (n: number) => new Date(creado.getTime() + n * 24 * 60 * 60 * 1000)
+  /** Un negocio que canjeó un código de 3 meses el día 6: la prueba termina `finEn` días después de crearlo. */
+  const conCodigo = (finEn: number, extra: object = {}) => ({
+    createdAt: creado,
+    pruebaTerminaEl: dias(finEn),
+    timezone: ZONA,
+    conCodigo: true,
+    cobroActivo: true,
+    ...extra,
+  })
+
+  it("a los 7 días de creado no sale 'termina-hoy' si el código corrió el fin", () => {
+    const toca = correoQueTocaHoy(conCodigo(96), new Set(["bienvenida", "consejo"]), dias(7))
+    expect(toca).toBeNull()
+  })
+
+  it("avisa una vez cuando faltan 7 días del plan gratis", () => {
+    const toca = correoQueTocaHoy(conCodigo(96), new Set(["bienvenida", "consejo"]), dias(89))
+    expect(toca).toMatchObject({ tipo: "plan-gratis-7-dias", diasRestantes: 7 })
+  })
+
+  it("también si el cron se saltó algún día (4 a 7 días antes)", () => {
+    for (const antes of [7, 6, 5, 4]) {
+      expect(correoQueTocaHoy(conCodigo(96), new Set(["bienvenida", "consejo"]), dias(96 - antes))?.tipo).toBe("plan-gratis-7-dias")
+    }
+  })
+
+  it("una sola vez: si ya salió, no se repite", () => {
+    const enviados = new Set(["bienvenida", "consejo", "plan-gratis-7-dias"])
+    expect(correoQueTocaHoy(conCodigo(96), enviados, dias(90))).toBeNull()
+  })
+
+  it("los últimos 3 días los cubre 'quedan-3-dias' y el último, 'termina-hoy'", () => {
+    const enviados = new Set(["bienvenida", "consejo", "plan-gratis-7-dias"])
+    expect(correoQueTocaHoy(conCodigo(96), enviados, dias(93))?.tipo).toBe("quedan-3-dias")
+    expect(correoQueTocaHoy(conCodigo(96), enviados, dias(96))?.tipo).toBe("termina-hoy")
+  })
+
+  it("sin cobro encendido nada termina: no hay aviso de plan gratis", () => {
+    expect(correoQueTocaHoy(conCodigo(96, { cobroActivo: false }), new Set(["bienvenida", "consejo"]), dias(89))).toBeNull()
+  })
+
+  it("sin código no hay aviso de plan gratis, aunque falten 7 días", () => {
+    expect(correoQueTocaHoy(conCodigo(96, { conCodigo: false }), new Set(["bienvenida", "consejo"]), dias(89))).toBeNull()
+  })
+
+  it("el consejo y la bienvenida siguen el calendario de siempre mientras el plan gratis está lejos", () => {
+    expect(correoQueTocaHoy(conCodigo(96), new Set(["bienvenida"]), dias(3))?.tipo).toBe("consejo")
+  })
+})

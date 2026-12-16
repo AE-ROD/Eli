@@ -5,6 +5,7 @@ import Link from "next/link"
 import QRCode from "qrcode"
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize } from "lucide-react"
 import { Boton, clasesDeBoton } from "@/components/comunes/boton"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { MarcaDeEli } from "@/components/comunes/marca-de-eli"
 import {
   SALA_CADA_MS,
@@ -189,7 +190,7 @@ export function PantallaDeSalaDeEspera({ fuente, volver, mensajeSiNoSirve }: Pro
             enlaceDeLaFila={enlaceDeLaFila}
           />
           <Leyenda enVivo={enVivo} />
-          {sala ? <Tablero sala={sala} /> : <p className="p-6 text-[1.4em] text-texto-2">Cargando la sala de espera…</p>}
+          {sala ? <Tablero sala={sala} /> : <TableroCargando />}
         </>
       )}
     </div>
@@ -325,6 +326,30 @@ function useDesborde(caja: { current: HTMLDivElement | null }) {
     }
   }, [caja])
   return desborde
+}
+
+/** Las columnas grises mientras llega la sala, con la forma de `ColumnaDeProfesional`: nadie ve un texto en un televisor vacío. */
+function TableroCargando() {
+  return (
+    <div aria-busy="true" className="relative min-h-0 flex-1">
+      <p role="status" className="sr-only">
+        Cargando la sala de espera
+      </p>
+      <div aria-hidden="true" className="flex h-full gap-[0.5em] overflow-hidden pb-1">
+        {[0, 1, 2].map((columna) => (
+          <section key={columna} className={cn(CLASES_DE_COLUMNA, "bg-superficie")}>
+            <div className="flex items-center gap-[0.6em]">
+              <Esqueleto forma="circulo" className="size-[2.3em]" />
+              <Esqueleto className="h-[1.2em] w-1/2" />
+            </div>
+            {[0, 1].map((persona) => (
+              <Esqueleto key={persona} className="mt-[0.7em] h-[4em] w-full rounded-[0.9em]" />
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function Tablero({ sala }: { sala: PantallaDeSala }) {

@@ -74,8 +74,8 @@ function comoPalabras(texto: string): string {
 describe("sin rubro: exactamente los textos de siempre", () => {
   const neutras = preguntasDelRubro(null)
 
-  it("son las mismas 67 preguntas, en el mismo orden", () => {
-    expect(PREGUNTAS_DE_SIEMPRE).toHaveLength(67)
+  it("son las mismas 71 preguntas, en el mismo orden", () => {
+    expect(PREGUNTAS_DE_SIEMPRE).toHaveLength(71)
     expect(idsDe(neutras)).toEqual(idsDe(PREGUNTAS_DE_SIEMPRE))
   })
 
@@ -1184,6 +1184,46 @@ const PREGUNTAS_DE_SIEMPRE: readonly PreguntaFrecuente[] = [
       `Invitando a otro negocio con tu enlace de invitación, que está en el inicio del panel. Cuando ese negocio recibe su primera reserva desde su página, sumas ${DIAS_EXTRA_POR_REFERIDO} días a tu prueba. Se gana una sola vez por negocio.`,
     ],
     palabrasClave: ["referidos", "invitar negocio", "días extra", "recomendar"],
+  },
+  {
+    id: "cuenta-activar-plan",
+    area: "cuenta-y-plan",
+    pregunta: "¿Cómo activo mi plan?",
+    respuesta: [
+      'Entra a "Activar mi plan" (desde el aviso de la barra lateral o desde Configuración › Plan). Elige tu plan y cuántas personas atienden, y toca "Pagar con tarjeta": la tarjeta la escribes en la página de Mercado Pago, nunca en Eli.',
+      "Solo la dueña del negocio puede activar el plan. Los precios no incluyen IVA (se les suma el 19 %) y se cobran cada mes.",
+    ],
+    palabrasClave: ["activar", "pagar", "suscripción", "tarjeta", "mercado pago", "contratar", "plan"],
+  },
+  {
+    id: "cuenta-codigo",
+    area: "cuenta-y-plan",
+    pregunta: "Tengo un código, ¿dónde lo uso?",
+    respuesta: [
+      'En "Activar mi plan", toca "¿Tienes algún código?", escríbelo y toca "Canjear". No importan las mayúsculas. Cada código sirve una sola vez y se puede canjear durante 7 días desde que te lo dieron.',
+      'Solo la dueña lo puede canjear, y cada negocio canjea un solo código. Si tu negocio tiene varias sedes, primero pasa a Equipo desde Configuración › Plan, eligiendo qué sede queda.',
+    ],
+    palabrasClave: ["código", "promocional", "canjear", "regalo", "meses gratis", "invitación"],
+  },
+  {
+    id: "cuenta-dar-de-baja",
+    area: "cuenta-y-plan",
+    pregunta: "¿Cómo me doy de baja?",
+    respuesta: [
+      'En "Activar mi plan", toca "Dar de baja" y confirma. Tu plan sigue activo hasta la fecha que ya pagaste; después tu negocio queda en modo solo lectura y no se borra nada.',
+      "Puedes volver a activarlo cuando quieras.",
+    ],
+    palabrasClave: ["cancelar", "baja", "dejar de pagar", "anular suscripción", "cerrar cuenta"],
+  },
+  {
+    id: "cuenta-si-no-pago",
+    area: "cuenta-y-plan",
+    pregunta: "¿Qué pasa si no pago?",
+    respuesta: [
+      "Si falla el cobro de tu tarjeta, tienes 7 días para actualizarla y sigues usando Eli con normalidad.",
+      "Si termina tu prueba, tu plan gratis o tu plan pagado y no lo activas, tu negocio queda en modo solo lectura: puedes mirar todo, pero no agendar ni cobrar. Tus datos están a salvo y no se borran; al activar tu plan vuelve todo.",
+    ],
+    palabrasClave: ["no pagar", "bloqueado", "solo lectura", "tarjeta rechazada", "vence", "prueba terminó"],
   },
   {
     id: "cuenta-contrasena",

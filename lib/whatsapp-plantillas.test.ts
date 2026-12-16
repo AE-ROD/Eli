@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { PLANTILLAS } from "./whatsapp-plantillas"
+import { LARGO_MAXIMO_DEL_PIE, PIE, PLANTILLAS } from "./whatsapp-plantillas"
 
 /**
  * El texto de cada plantilla es el que el dueño pega en Meta
@@ -22,6 +22,13 @@ describe("plantillas de WhatsApp", () => {
     expect(PLANTILLAS.confirmacion_de_reserva.botones).toEqual([
       { tipo: "enlace", texto: "Ver o cambiar mi hora", url: "https://eliagenda.com/{{1}}" },
     ])
+  })
+
+  it("el pie dice que viene vía Eli y cómo darse de baja, y cabe en los 60 caracteres de Meta", () => {
+    expect(PIE).toBe("Vía Eli. Responde BAJA para no recibir más mensajes.")
+    expect(Array.from(PIE).length).toBeLessThanOrEqual(LARGO_MAXIMO_DEL_PIE)
+    expect(LARGO_MAXIMO_DEL_PIE).toBe(60)
+    for (const plantilla of Object.values(PLANTILLAS)) expect(plantilla.pie).toBe(PIE)
   })
 
   it.each(Object.values(PLANTILLAS))("$nombre: variables numeradas, con ejemplo, sin empezar ni terminar en una variable", (plantilla) => {

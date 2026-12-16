@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { CuadroDeIcono } from "@/components/comunes/icono-de-modulo"
 import { RELLENO_DE_TARJETA, TARJETA_DEL_PANEL } from "@/components/panel/estilos"
 import type { ColorDeModulo } from "@/lib/modulos"
@@ -6,7 +8,8 @@ import { cn } from "@/lib/utils"
 
 interface PropsDeTarjetaEstadistica {
   titulo: string
-  valor: string | number
+  /** Una cifra o, mientras llega, `ValorCargando`. */
+  valor: ReactNode
   icono: LucideIcon
   /** El pastel del módulo del que sale la cifra: las citas de la agenda, los clientes, lo cobrado. */
   color: ColorDeModulo
@@ -16,6 +19,16 @@ interface PropsDeTarjetaEstadistica {
    * misma mentira que un `+0%` con más palabras.
    */
   procedencia?: string
+}
+
+/** El lugar de una cifra que todavía no llegó, con la altura de la cifra de verdad (2rem × 1.1). */
+export function ValorCargando() {
+  return (
+    <>
+      <span className="sr-only">Cargando</span>
+      <Esqueleto className="h-8 w-24 rounded-campo" />
+    </>
+  )
 }
 
 /** Una cifra del inicio, en grande, con lo que mide arriba y de qué está hecha abajo. No es un enlace: no se eleva. */

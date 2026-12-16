@@ -78,6 +78,12 @@ declare module "next-auth/jwt" {
     contextos?: number
     /** Si la cuenta es dueña de un negocio: quien no lo es puede crear el suyo en completar-perfil. */
     tieneNegocioPropio?: boolean
+    /**
+     * El negocio quedó en modo sólo lectura: el cobro está encendido y no tiene
+     * acceso (`lib/acceso.ts`). Lo calcula `lib/auth.ts` al revalidar; `proxy.ts`
+     * bloquea las escrituras con él. Sin el campo (o con el cobro apagado) es false.
+     */
+    sinAcceso?: boolean
     /** Cuándo se inició esta sesión (ms). Se compara con `User.sesionesValidasDesde`. */
     emitidoEn?: number
     /** Última vez que el token se contrastó con la base (ms). Ver `REVALIDAR_CADA_MS`. */

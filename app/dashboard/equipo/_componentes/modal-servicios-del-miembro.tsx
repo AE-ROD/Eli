@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useId, useMemo, useState } from "react"
-import { Check, LoaderCircle } from "lucide-react"
+import { Check } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { BotonPrimario } from "@/components/comunes/boton-primario"
 import { CLASES_DE_ETIQUETA } from "@/components/comunes/estilos-de-campo"
 import { Aviso } from "@/components/panel/aviso"
@@ -111,9 +112,11 @@ export function ModalServiciosDelMiembro({ miembro, alCerrar, alGuardar }: Props
       }
     >
       {cargando ? (
-        <div aria-busy="true" className="grid h-32 place-items-center">
-          <LoaderCircle className="size-6 animate-spin text-navy" aria-hidden="true" />
+        <div aria-busy="true" className="space-y-2">
           <span className="sr-only">{frases.cargando}</span>
+          {[0, 1, 2, 3].map((fila) => (
+            <Esqueleto key={fila} className="h-11 w-full rounded-campo" />
+          ))}
         </div>
       ) : errorDeCarga ? (
         <Aviso>{errorDeCarga}</Aviso>

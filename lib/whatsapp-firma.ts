@@ -8,8 +8,9 @@ import { configuracionDeWhatsapp } from "@/lib/whatsapp"
  *    SHA-256 del CUERPO CRUDO con el app secret. Es la barrera real del
  *    webhook: sin ella válida no se toca nada.
  * 2. La del botón de una plantilla: lo que Eli mete en el `payload` de
- *    "Confirmo" y "No puedo ir". Lleva el id de la cita firmado, para que
- *    nadie confirme citas ajenas adivinando ids.
+ *    "Confirmo" y "No puedo ir". Lleva el id de la cita y su hora de inicio
+ *    firmados, para que nadie confirme citas ajenas adivinando ids y para que
+ *    el botón de un mensaje viejo no confirme una hora que ya se movió.
  *
  * Todas las comparaciones son en tiempo constante.
  */
@@ -50,29 +51,47 @@ export type AccionDeBoton = "confirmo" | "no-voy"
 const LETRA_DE_LA_ACCION: Record<AccionDeBoton, string> = { confirmo: "c", "no-voy": "n" }
 const LARGO_DE_LA_FIRMA = 22
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/
+/** Milisegundos desde 1970, sin signo: 13 dígitos hoy, 15 como techo. */
+const INSTANTE_VALIDO = /^\d{1,15}$/
 
-function firmaDelBoton(accion: AccionDeBoton, citaId: string, appSecret: string): string {
-  return createHmac("sha256", appSecret).update(`eli-wa:${LETRA_DE_LA_ACCION[accion]}:${citaId}`).digest("base64url").slice(0, LARGO_DE_LA_FIRMA)
+function firmaDelBoton(accion: AccionDeBoton, citaId: string, inicioMs: number, appSecret: string): string {
+  return createHmac("sha256", appSecret)
+    .update(`eli-wa:${LETRA_DE_LA_ACCION[accion]}:${citaId}:${inicioMs}`)
+    .digest("base64url")
+    .slice(0, LARGO_DE_LA_FIRMA)
 }
 
 /**
- * El `payload` de un botón: `eli:<c|n>:<id de la cita>:<firma>`. Sin
- * configuración (WhatsApp apagado) o con un id raro, `null`.
+ * El `payload` de un botón: `eli:<c|n>:<id de la cita>:<inicio en ms>:<firma>`.
+ * Lleva firmada la hora de inicio de la cita al mandar el mensaje: si después
+ * se reagenda, el botón de ese mensaje ya no confirma la hora nueva (el
+ * webhook compara con la de la base). Sin configuración (WhatsApp apagado),
+ * con un id raro o una fecha inválida, `null`.
  */
-export function payloadDeBoton(accion: AccionDeBoton, citaId: string): string | null {
+export function payloadDeBoton(accion: AccionDeBoton, citaId: string, inicio: Date): string | null {
   const config = configuracionDeWhatsapp()
-  if (!config || !ID_VALIDO.test(citaId)) return null
-  return `eli:${LETRA_DE_LA_ACCION[accion]}:${citaId}:${firmaDelBoton(accion, citaId, config.appSecret)}`
+  const inicioMs = inicio instanceof Date ? inicio.getTime() : Number.NaN
+  if (!config || !ID_VALIDO.test(citaId) || !Number.isSafeInteger(inicioMs) || inicioMs < 0) return null
+  return `eli:${LETRA_DE_LA_ACCION[accion]}:${citaId}:${inicioMs}:${firmaDelBoton(accion, citaId, inicioMs, config.appSecret)}`
+}
+
+export interface BotonLeido {
+  accion: AccionDeBoton
+  citaId: string
+  /** La hora de inicio de la cita cuando se mandó el mensaje (ms desde 1970). */
+  inicioMs: number
 }
 
 /** Lo que dice un payload firmado, o `null` si no es de Eli, está manipulado o WhatsApp está apagado. */
-export function leerPayloadDeBoton(payload: unknown): { accion: AccionDeBoton; citaId: string } | null {
+export function leerPayloadDeBoton(payload: unknown): BotonLeido | null {
   const config = configuracionDeWhatsapp()
   if (!config || typeof payload !== "string" || payload.length > 128) return null
   const partes = payload.split(":")
-  if (partes.length !== 4 || partes[0] !== "eli") return null
-  const [, letra, citaId, firma] = partes
+  if (partes.length !== 5 || partes[0] !== "eli") return null
+  const [, letra, citaId, instante, firma] = partes
   const accion = (Object.keys(LETRA_DE_LA_ACCION) as AccionDeBoton[]).find((a) => LETRA_DE_LA_ACCION[a] === letra)
-  if (!accion || !ID_VALIDO.test(citaId)) return null
-  return mismoTexto(firma, firmaDelBoton(accion, citaId, config.appSecret)) ? { accion, citaId } : null
+  if (!accion || !ID_VALIDO.test(citaId) || !INSTANTE_VALIDO.test(instante)) return null
+  const inicioMs = Number(instante)
+  if (!Number.isSafeInteger(inicioMs)) return null
+  return mismoTexto(firma, firmaDelBoton(accion, citaId, inicioMs, config.appSecret)) ? { accion, citaId, inicioMs } : null
 }

@@ -1,6 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit"
 import { Redis } from "@upstash/redis"
 import type { NextRequest } from "next/server"
+import { TOPE_DE_WHATSAPP_POR_TELEFONO, TOPE_DIARIO_DE_WHATSAPP } from "@/lib/whatsapp-cuotas"
 
 const redisConfigurado =
   !!process.env.UPSTASH_REDIS_REST_URL && !!process.env.UPSTASH_REDIS_REST_TOKEN
@@ -178,6 +179,42 @@ const limitadorWebhookDeWhatsapp = crearLimitador("webhook-whatsapp", 600, "1 m"
 // son 6 lecturas a la base). Cuenta por IP, aun con un token inventado.
 const limitadorSalaPublica = crearLimitador("sala-publica", 30, "1 m")
 
+// Crear un código promocional (`POST /api/plataforma/codigos`): 30 por hora por
+// administrador. Es un solo usuario con acceso (el dueño de la plataforma) y
+// cada código regala meses de plan: el límite de escritura del panel (60 por
+// minuto) dejaría generar miles seguidos si alguien se hiciera con su sesión.
+const limitadorPlataformaCrearCodigo = crearLimitador("plataforma-crear-codigo", 30, "1 h")
+
+// Canjear un código promocional (`POST /api/cuenta/codigo`): 5 por hora por
+// negocio y 20 por hora por IP. Cada intento es una adivinanza contra una tabla
+// de códigos: el de negocio frena a quien prueba códigos desde una cuenta, y el
+// de IP a quien rota cuentas desde un mismo lugar (por eso es más amplio: un
+// local con wifi compartido puede tener varias dueñas legítimas).
+const limitadorCanjeDeCodigo = crearLimitador("canje-codigo", 5, "1 h")
+const limitadorCanjeDeCodigoPorIp = crearLimitador("canje-codigo-ip", 20, "1 h")
+
+// Iniciar el cobro de la suscripción (`POST /api/suscripcion/iniciar`): 10 por
+// hora por negocio. Cada una llama a Mercado Pago; una dueña indecisa abre la
+// página de pago un par de veces, no diez.
+const limitadorIniciarSuscripcion = crearLimitador("iniciar-suscripcion", 10, "1 h")
+
+// El webhook de Mercado Pago (`/api/pasarela/mercadopago/webhook`), sin sesión:
+// lo llama Mercado Pago. 600 por minuto por IP, generoso como el de WhatsApp: la
+// barrera real es la firma `x-signature`; este tope sólo frena a quien golpea la
+// ruta sin firma válida, que igual recibe 401 sin tocar la base.
+const limitadorWebhookDePagos = crearLimitador("webhook-pagos", 600, "1 m")
+
+// Plantillas de WhatsApp a UN mismo número, sumando todos los negocios: 3 por
+// 24 horas (`TOPE_DE_WHATSAPP_POR_TELEFONO`). Cuenta por un HMAC del teléfono,
+// nunca por el número en claro (`lib/whatsapp-topes.ts`). Quien reserva
+// escribe el teléfono sin que nadie compruebe que es suyo: esto evita que una
+// reserva con el celular de otra persona le llene el WhatsApp.
+const limitadorWhatsappPorTelefono = crearLimitador("whatsapp-telefono", TOPE_DE_WHATSAPP_POR_TELEFONO, "24 h")
+// Plantillas de WhatsApp de toda la plataforma: 2000 por 24 horas
+// (`TOPE_DIARIO_DE_WHATSAPP`). Cada una la paga Eli: es el techo de lo que un
+// abuso puede gastar en un día, aunque se reparta entre muchos negocios.
+const limitadorWhatsappGlobal = crearLimitador("whatsapp-global", TOPE_DIARIO_DE_WHATSAPP, "24 h")
+
 export type TipoLimite =
   | "login"
   | "loginPorCuenta"
@@ -205,6 +242,13 @@ export type TipoLimite =
   | "reenvioDeVerificacion"
   | "webhookDeWhatsapp"
   | "salaPublica"
+  | "canjeDeCodigo"
+  | "canjeDeCodigoPorIp"
+  | "iniciarSuscripcion"
+  | "webhookDePagos"
+  | "plataformaCrearCodigo"
+  | "whatsappPorTelefono"
+  | "whatsappGlobal"
 
 const limitadores: Record<TipoLimite, Ratelimit | null> = {
   login: limitadorLogin,
@@ -233,6 +277,13 @@ const limitadores: Record<TipoLimite, Ratelimit | null> = {
   reenvioDeVerificacion: limitadorReenvioDeVerificacion,
   webhookDeWhatsapp: limitadorWebhookDeWhatsapp,
   salaPublica: limitadorSalaPublica,
+  canjeDeCodigo: limitadorCanjeDeCodigo,
+  canjeDeCodigoPorIp: limitadorCanjeDeCodigoPorIp,
+  iniciarSuscripcion: limitadorIniciarSuscripcion,
+  webhookDePagos: limitadorWebhookDePagos,
+  plataformaCrearCodigo: limitadorPlataformaCrearCodigo,
+  whatsappPorTelefono: limitadorWhatsappPorTelefono,
+  whatsappGlobal: limitadorWhatsappGlobal,
 }
 
 /**
@@ -294,6 +345,23 @@ const fallaAbiertoSiUpstashFalla: Record<TipoLimite, boolean> = {
   // Cerrado: sin sesión, y un token válido muestra el local entero. Una caída
   // del proveedor deja el televisor con lo último que tenía y se reintenta solo.
   salaPublica: false,
+  // Cerrado los dos: sin el contador se podrían adivinar códigos sin tope. Una
+  // caída del proveedor sólo demora un canje, que se puede hacer después.
+  canjeDeCodigo: false,
+  canjeDeCodigoPorIp: false,
+  // Cerrado: llama a un servicio externo. Exige sesión de dueña, así que una
+  // caída del proveedor sólo demora pagar un rato.
+  iniciarSuscripcion: false,
+  // Abierto, como el de WhatsApp: sin firma válida no toca nada (401), y cerrarlo
+  // ante una caída de Upstash haría que Mercado Pago reintente y se acumule.
+  webhookDePagos: true,
+  // Cerrado: cada código regala meses de plan. Una caída del proveedor sólo
+  // demora que el dueño genere uno.
+  plataformaCrearCodigo: false,
+  // Cerrados los dos: cada mensaje lo paga Eli y llega al celular de alguien.
+  // Una caída del proveedor sólo deja ese WhatsApp sin salir; el correo sale igual.
+  whatsappPorTelefono: false,
+  whatsappGlobal: false,
   // Abierto, como las lecturas del panel: exige sesión de dueño o encargado y
   // cortarla dejaría al negocio sin sus datos por una caída ajena.
   exportacion: true,

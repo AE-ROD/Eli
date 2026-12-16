@@ -67,6 +67,35 @@ function nombreDelServicio(nombres: string[], titulo: string | null): string | n
   return `${nombres[0]} y ${nombres.length - 1} más`
 }
 
+/** Largo del título de una cita sin servicios del catálogo, en la pantalla. */
+const LARGO_DEL_TITULO = 40
+
+/** Lo que se lee de una cita para nombrar su servicio en la pantalla. */
+const SERVICIOS_DE_LA_CITA = {
+  title: true,
+  service: { select: { name: true } },
+  servicios: { select: { serviceName: true }, orderBy: { orden: "asc" }, take: TOPE_DE_LINEAS },
+} as const
+
+interface CitaConServicios {
+  title: string
+  service: { name: string } | null
+  servicios: { serviceName: string }[]
+}
+
+/**
+ * El servicio de una cita para la pantalla (que puede estar en un televisor a
+ * la vista de todos): los nombres de sus servicios del catálogo (las líneas de
+ * la cita y, sin ellas, su `serviceId`). Sólo si no tiene ninguno, su título,
+ * recortado: en una cita del panel es texto libre.
+ */
+function servicioDeLaCita(cita: CitaConServicios): string | null {
+  const nombres = cita.servicios.map((linea) => linea.serviceName).filter((nombre) => nombre.trim() !== "")
+  if (nombres.length === 0 && cita.service?.name.trim()) nombres.push(cita.service.name)
+  const titulo = Array.from(cita.title.trim().replace(/\s+/g, " ")).slice(0, LARGO_DEL_TITULO).join("").trimEnd()
+  return nombreDelServicio(nombres, titulo || null)
+}
+
 export interface SalaLeida {
   pantalla: PantallaDeSala
   opciones: OpcionesDeEspera
@@ -123,7 +152,7 @@ export async function leerSala(businessId: string, ahora = new Date(), duracionM
         startedAt: true,
         filaNumero: true,
         esperaConId: true,
-        appointment: { select: { startTime: true, endTime: true, memberId: true, title: true } },
+        appointment: { select: { startTime: true, endTime: true, memberId: true, ...SERVICIOS_DE_LA_CITA } },
         services: {
           where: { tipo: "servicio" },
           select: { serviceName: true, memberId: true, service: { select: { duration: true } } },
@@ -144,9 +173,9 @@ export async function leerSala(businessId: string, ahora = new Date(), duracionM
       select: {
         startTime: true,
         endTime: true,
-        title: true,
         memberId: true,
         customer: { select: { name: true, lastName: true } },
+        ...SERVICIOS_DE_LA_CITA,
       },
       orderBy: { startTime: "asc" },
       take: TOPE_DE_RESERVAS_EN_SALA,
@@ -175,7 +204,7 @@ export async function leerSala(businessId: string, ahora = new Date(), duracionM
       nombre: atencion.customerName,
       servicio: nombreDelServicio(
         atencion.services.map((linea) => linea.serviceName),
-        atencion.appointment?.title ?? null
+        atencion.appointment ? servicioDeLaCita(atencion.appointment) : null
       ),
       duracionMin: conocidas.length > 0 ? conocidas.reduce((suma, minutos) => suma + minutos, 0) : duracionDeLaCita,
       llegoA: atencion.arrivedAt,
@@ -189,7 +218,7 @@ export async function leerSala(businessId: string, ahora = new Date(), duracionM
 
   const sinLlegar: ReservaDeSala[] = reservas.map((cita) => ({
     nombre: cita.customer ? nombreCompletoDeCliente(cita.customer) : "Sin nombre",
-    servicio: cita.title,
+    servicio: servicioDeLaCita(cita),
     duracionMin: minutosValidos(Math.round((cita.endTime.getTime() - cita.startTime.getTime()) / 60_000)),
     inicio: cita.startTime,
     profesionalId: delEquipo(cita.memberId),

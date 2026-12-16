@@ -1,8 +1,8 @@
 "use client"
 
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { LoaderCircle } from "lucide-react"
 import { CURVA, DURACION } from "@/components/movimiento/tiempos"
 import { Aviso } from "@/components/panel/aviso"
 import { ModalConfirmar } from "@/components/panel/modal-confirmar"
@@ -167,9 +167,12 @@ export function SelectorHorarioMiembro({
 
       {/* Contenido */}
       {cargando ? (
-        <div aria-busy="true" className={cn(TARJETA_DEL_PANEL, "grid h-48 place-items-center")}>
-          <LoaderCircle className="size-6 animate-spin text-navy" aria-hidden="true" />
+        <div aria-busy="true" className={cn(TARJETA_DEL_PANEL, "space-y-3 p-5 sm:p-6")}>
           <span className="sr-only">Cargando el horario...</span>
+          <Esqueleto className="h-5 w-1/3" />
+          {[0, 1, 2, 3].map((dia) => (
+            <Esqueleto key={dia} className="h-11 w-full rounded-campo" />
+          ))}
         </div>
       ) : aviso ? (
         <Aviso>{aviso}</Aviso>

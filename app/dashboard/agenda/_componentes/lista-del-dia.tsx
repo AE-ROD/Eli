@@ -1,6 +1,7 @@
 "use client"
 
 import { Ban, Plus } from "lucide-react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { useRubroDelPanel } from "@/components/panel/contexto-rubro"
 import { EstadoVacio } from "@/components/panel/estado-vacio"
 import type { FranjaDelDia } from "@/lib/horario-de-atencion"
@@ -74,10 +75,26 @@ export function ListaDelDia({
     : 0
   const elementos = elementosDelDia({ fecha, zona, citas, bloqueos, horario, desdeMin })
 
+  // Sin citas todavía y cargando: las filas grises con la altura de una cita, y no los
+  // huecos "Libres" de un día que aún no se sabe cómo está. Con citas a la vista (una
+  // recarga después de mover o cambiar una), la lista se queda como está.
+  if (cargando && citas.length === 0) {
+    return (
+      <div aria-busy="true" className="space-y-2 px-3 pt-1 pb-4">
+        <span role="status" className="sr-only">
+          Cargando la agenda del día
+        </span>
+        {[0, 1, 2].map((fila) => (
+          <Esqueleto key={fila} className="h-14 w-full rounded-[14px]" />
+        ))}
+      </div>
+    )
+  }
+
   if (elementos.length === 0) {
     return (
       <div className="px-3 pt-1 pb-4">
-        <EstadoVacio>{cargando ? "Cargando..." : `${frases.sinCitas.charAt(0).toUpperCase()}${frases.sinCitas.slice(1)} este día`}</EstadoVacio>
+        <EstadoVacio>{`${frases.sinCitas.charAt(0).toUpperCase()}${frases.sinCitas.slice(1)} este día`}</EstadoVacio>
       </div>
     )
   }

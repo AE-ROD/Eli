@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { Prisma } from "@prisma/client"
 
 const mockEnviarCorreoDePrueba = vi.fn()
@@ -31,6 +31,7 @@ const negocio = {
     emailVerificadoEn: new Date("2026-10-20T15:05:00Z") as Date | null,
   },
   correosDeCuenta: [],
+  codigosCanjeados: [] as Array<{ id: string }>,
 }
 
 const consejo = { tipo: "consejo" as const, ultimoDia: "2026-10-27", diasRestantes: 4 }
@@ -213,5 +214,37 @@ describe("enviarBienvenida", () => {
     prismaMock.business.findUnique.mockRejectedValue(new Error("conexión caída"))
 
     await expect(enviarBienvenida("negocio-1")).resolves.toBe("fallido")
+  })
+})
+
+describe("mandarCorreoDePrueba: lo que dice el cobro y el código", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv("NEXTAUTH_SECRET", "secreto-de-prueba")
+    vi.stubEnv("NEXTAUTH_URL", "https://eli.app")
+    prismaMock.correoDeCuenta.create.mockResolvedValue({ id: "fila-1" })
+    mockEnviarCorreoDePrueba.mockResolvedValue({ data: { id: "correo-1" }, error: null, headers: null })
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  const datosEnviados = () => mockEnviarCorreoDePrueba.mock.calls[0][1] as Record<string, unknown>
+
+  it("con COBRO_ACTIVO_DESDE vacía: cobro apagado y sin código", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "")
+    const { mandarCorreoDePrueba } = await import("./enviar-correo-de-prueba")
+
+    await mandarCorreoDePrueba(negocio, consejo)
+
+    expect(datosEnviados()).toMatchObject({ cobroActivo: false, conCodigo: false, enlacePlan: "https://eli.app/dashboard/plan" })
+  })
+
+  it("con el cobro encendido y un código canjeado, lo dice", async () => {
+    vi.stubEnv("COBRO_ACTIVO_DESDE", "2027-01-10T00:00:00Z")
+    const { mandarCorreoDePrueba } = await import("./enviar-correo-de-prueba")
+
+    await mandarCorreoDePrueba({ ...negocio, codigosCanjeados: [{ id: "c1" }] }, consejo)
+
+    expect(datosEnviados()).toMatchObject({ cobroActivo: true, conCodigo: true })
   })
 })

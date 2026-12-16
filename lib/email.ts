@@ -151,13 +151,16 @@ type TipoCorreo =
   | "aviso-fila-virtual"
   | "turno-en-la-fila"
   | "saldo-de-paquete"
+  | "plan-activo"
+  | "pago-fallido"
+  | "plan-dado-de-baja"
   | TipoCorreoDePrueba
 
 /**
  * Los correos del ciclo de prueba al dueño de un negocio. Cada uno se manda
  * una sola vez por negocio: el nombre es el `tipo` de `CorreoDeCuenta`.
  */
-export type TipoCorreoDePrueba = "bienvenida" | "consejo" | "quedan-3-dias" | "termina-hoy"
+export type TipoCorreoDePrueba = "bienvenida" | "consejo" | "quedan-3-dias" | "termina-hoy" | "plan-gratis-7-dias"
 
 interface Correo {
   tipo: TipoCorreo
@@ -1062,6 +1065,16 @@ export interface DatosCorreoDePrueba {
   ultimoDia: string
   /** Días calendario que faltan para `ultimoDia` (0 = hoy). */
   diasRestantes: number
+  /**
+   * El cobro está encendido (`COBRO_ACTIVO_DESDE`): los avisos de fin dicen
+   * "activa tu plan para seguir" en vez de "todavía no se cobra". Sin este
+   * dato (o falso), los textos son los de siempre.
+   */
+  cobroActivo?: boolean
+  /** El negocio canjeó un código promocional: su "prueba" es un plan Equipo gratis y los textos lo dicen. */
+  conCodigo?: boolean
+  /** `${NEXTAUTH_URL}/dashboard/plan`: «Activar mi plan». Sin él, el botón lleva al panel. */
+  enlacePlan?: string
 }
 
 /**
@@ -1092,6 +1105,18 @@ function detalleDePlanes(): Array<[string, string]> {
 
 /** Lo honesto mientras no exista el cobro: no hay nada que pagar todavía. */
 const SIN_COBRO_TODAVIA = html`Todavía no se cobra nada y no tienes que hacer nada por ahora. Muy pronto vas a poder activar tu plan desde el panel. Los precios no incluyen IVA (se les suma el 19 %).`
+
+/** Con el cobro encendido: qué pasa si no se activa el plan, dicho sin asustar (los datos nunca se borran). */
+const ACTIVA_TU_PLAN = html`Activa tu plan para seguir agendando. Si no lo haces, tu negocio queda en modo sólo lectura: puedes mirar todo, pero no agendar ni cobrar, y tus datos están a salvo. Los precios no incluyen IVA (se les suma el 19 %).`
+
+/** El cierre de los avisos de fin de prueba: "activa tu plan" con el cobro encendido, "todavía no se cobra" sin él. */
+const cierreDeLaPrueba = (datos: DatosCorreoDePrueba) => (datos.cobroActivo ? ACTIVA_TU_PLAN : SIN_COBRO_TODAVIA)
+
+/** El botón de los avisos de fin de prueba: lleva a activar el plan con el cobro encendido. */
+const botonDeLaPrueba = (datos: DatosCorreoDePrueba) =>
+  datos.cobroActivo
+    ? { texto: "Activar mi plan", enlace: datos.enlacePlan ?? datos.enlacePanel }
+    : { texto: "Ir a mi panel", enlace: datos.enlacePanel }
 
 function correoDePrueba(tipo: TipoCorreoDePrueba, datos: DatosCorreoDePrueba): Correo {
   const base = { tipo, para: datos.emailDueno, enlaceDeBaja: datos.enlaceDeBaja }
@@ -1130,26 +1155,45 @@ function correoDePrueba(tipo: TipoCorreoDePrueba, datos: DatosCorreoDePrueba): C
     case "quedan-3-dias":
       return {
         ...base,
-        asunto:
-          datos.diasRestantes === 1
+        asunto: datos.conCodigo
+          ? datos.diasRestantes === 1
+            ? asunto`Mañana termina tu plan gratis en Eli`
+            : asunto`Te quedan ${datos.diasRestantes} días de plan gratis en Eli`
+          : datos.diasRestantes === 1
             ? asunto`Mañana termina tu prueba de Eli`
             : asunto`Te quedan ${datos.diasRestantes} días de prueba en Eli`,
-        titulo: "Tu prueba gratis termina pronto",
-        intro: html`Hola <strong>${datos.nombreDueno}</strong>, la prueba gratis de <strong>${datos.nombreNegocio}</strong> termina el ${diaLegible(datos.ultimoDia)}. Hasta ese día puedes seguir usando todas las funciones. Estos son los planes:`,
+        titulo: datos.conCodigo ? "Tu plan gratis termina pronto" : "Tu prueba gratis termina pronto",
+        intro: datos.conCodigo
+          ? html`Hola <strong>${datos.nombreDueno}</strong>, el plan Equipo gratis de <strong>${datos.nombreNegocio}</strong> termina el ${diaLegible(datos.ultimoDia)}. Hasta ese día puedes seguir usando todas las funciones. Estos son los planes:`
+          : html`Hola <strong>${datos.nombreDueno}</strong>, la prueba gratis de <strong>${datos.nombreNegocio}</strong> termina el ${diaLegible(datos.ultimoDia)}. Hasta ese día puedes seguir usando todas las funciones. Estos son los planes:`,
         detalle: detalleDePlanes(),
-        boton: { texto: "Ir a mi panel", enlace: datos.enlacePanel },
-        cierre: SIN_COBRO_TODAVIA,
+        boton: botonDeLaPrueba(datos),
+        cierre: cierreDeLaPrueba(datos),
       }
 
     case "termina-hoy":
       return {
         ...base,
-        asunto: asunto`Hoy termina tu prueba de Eli`,
-        titulo: "Hoy termina tu prueba gratis",
-        intro: html`Hola <strong>${datos.nombreDueno}</strong>, hoy es el último día de la prueba gratis de <strong>${datos.nombreNegocio}</strong>. Gracias por probar Eli. Estos son los planes:`,
+        asunto: datos.conCodigo ? asunto`Hoy termina tu plan gratis en Eli` : asunto`Hoy termina tu prueba de Eli`,
+        titulo: datos.conCodigo ? "Hoy termina tu plan gratis" : "Hoy termina tu prueba gratis",
+        intro: datos.conCodigo
+          ? html`Hola <strong>${datos.nombreDueno}</strong>, hoy es el último día del plan Equipo gratis de <strong>${datos.nombreNegocio}</strong>. Gracias por usar Eli. Estos son los planes:`
+          : html`Hola <strong>${datos.nombreDueno}</strong>, hoy es el último día de la prueba gratis de <strong>${datos.nombreNegocio}</strong>. Gracias por probar Eli. Estos son los planes:`,
         detalle: detalleDePlanes(),
-        boton: { texto: "Ir a mi panel", enlace: datos.enlacePanel },
-        cierre: SIN_COBRO_TODAVIA,
+        boton: botonDeLaPrueba(datos),
+        cierre: cierreDeLaPrueba(datos),
+      }
+
+    // Sólo para quien llegó con un código, y sólo con el cobro encendido: un plan gratis largo termina de verdad, y se avisa con tiempo.
+    case "plan-gratis-7-dias":
+      return {
+        ...base,
+        asunto: asunto`Tu plan gratis termina en 7 días`,
+        titulo: "Tu plan gratis termina en 7 días",
+        intro: html`Hola <strong>${datos.nombreDueno}</strong>, el plan Equipo gratis de <strong>${datos.nombreNegocio}</strong> termina el ${diaLegible(datos.ultimoDia)}. Hasta ese día usas Eli completo. Para seguir después, puedes activar tu plan de pago. Estos son los planes:`,
+        detalle: detalleDePlanes(),
+        boton: botonDeLaPrueba(datos),
+        cierre: ACTIVA_TU_PLAN,
       }
   }
 }
@@ -1453,5 +1497,66 @@ export function enviarSaldoDePaquete(datos: DatosSaldoDePaquete) {
     cierre: queda
       ? html`Si quieres seguir, pregunta por un paquete nuevo en tu próxima visita.`
       : html`Si quieres seguir, pregunta por un paquete nuevo cuando vuelvas.`,
+  })
+}
+
+// ─── Cobro de la suscripción (Mercado Pago) ──────────────────────────────────
+// Correos de servicio a la dueña. Son de la cuenta, no del ciclo de prueba: sin
+// enlace de baja. Nunca llevan datos de la tarjeta (Eli no los tiene).
+
+export interface DatosCorreoDeCobro {
+  emailUsuario: string
+  nombreUsuario: string
+  /** "Independiente" o "Equipo". */
+  nombreDelPlan: string
+  /** Hasta cuándo está pagado (se renueva ese día, o sigue el acceso si es la baja). */
+  hasta: Date | null
+  enlaceDelPlan: string
+}
+
+function fechaDelCobro(fecha: Date | null): string | null {
+  return fecha
+    ? fecha.toLocaleDateString("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", month: "long", year: "numeric" })
+    : null
+}
+
+/** "Tu plan está activo": el primer pago, o cada renovación. */
+export function enviarPlanActivo(datos: DatosCorreoDeCobro) {
+  const hasta = fechaDelCobro(datos.hasta)
+  return enviar({
+    tipo: "plan-activo",
+    para: datos.emailUsuario,
+    asunto: asunto`Tu plan ${datos.nombreDelPlan} está activo — Eli`,
+    titulo: "Pago confirmado",
+    intro: html`Hola <strong>${datos.nombreUsuario}</strong>, recibimos tu pago. Tu plan <strong>${datos.nombreDelPlan}</strong> está activo${hasta ? html` y se renueva el ${hasta}` : html``}.`,
+    boton: { texto: "Ver mi plan", enlace: datos.enlaceDelPlan },
+    cierre: html`Cobramos cada mes a la tarjeta que ingresaste en Mercado Pago; Eli nunca la guarda. Puedes darte de baja cuando quieras desde tu plan.`,
+  })
+}
+
+/** "No pudimos cobrar tu tarjeta": tiene 7 días antes de que el negocio quede en sólo lectura. */
+export function enviarPagoFallido(datos: DatosCorreoDeCobro) {
+  return enviar({
+    tipo: "pago-fallido",
+    para: datos.emailUsuario,
+    asunto: asunto`No pudimos cobrar tu tarjeta — Eli`,
+    titulo: "No pudimos cobrar tu tarjeta",
+    intro: html`Hola <strong>${datos.nombreUsuario}</strong>, no pudimos cobrar tu plan <strong>${datos.nombreDelPlan}</strong> a tu tarjeta. Tienes 7 días para resolverlo sin perder nada.`,
+    boton: { texto: "Resolver mi pago", enlace: datos.enlaceDelPlan },
+    cierre: html`Revisa que tu tarjeta tenga saldo y siga vigente, o actualízala en tu cuenta de Mercado Pago. Pasado el plazo, tu negocio queda en sólo lectura: no se borra nada y se reactiva apenas se pague.`,
+  })
+}
+
+/** "Diste de baja tu plan": sigue hasta el fin del período ya pagado. */
+export function enviarPlanDadoDeBaja(datos: DatosCorreoDeCobro) {
+  const hasta = fechaDelCobro(datos.hasta)
+  return enviar({
+    tipo: "plan-dado-de-baja",
+    para: datos.emailUsuario,
+    asunto: asunto`Diste de baja tu plan — Eli`,
+    titulo: "Diste de baja tu plan",
+    intro: html`Hola <strong>${datos.nombreUsuario}</strong>, diste de baja tu plan <strong>${datos.nombreDelPlan}</strong>. ${hasta ? html`Sigue activo hasta el ${hasta}` : html`Sigue activo hasta el fin del período ya pagado`}, y no te volveremos a cobrar.`,
+    boton: { texto: "Volver a activar mi plan", enlace: datos.enlaceDelPlan },
+    cierre: html`Después de esa fecha tu negocio queda en sólo lectura: tus datos se conservan y puedes reactivar el plan cuando quieras.`,
   })
 }

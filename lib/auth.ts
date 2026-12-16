@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth"
 import type { JWT } from "next-auth/jwt"
 import CredentialsProvider from "next-auth/providers/credentials"
 import GoogleProvider from "next-auth/providers/google"
+import { negocioSinAcceso } from "@/lib/acceso-servidor"
 import { prisma } from "@/lib/prisma"
 import { buscarContexto, contextoDeLaSesion, contextosDe, MAXIMO_DE_CONTEXTOS, type Contexto } from "@/lib/contextos"
 import { planConocido } from "@/lib/planes"
@@ -171,7 +172,31 @@ function quitarNegocio(token: JWT): JWT {
   token.rubro = null
   token.plan = null
   token.memberId = null
+  delete token.sinAcceso
   return token
+}
+
+/**
+ * ¿El negocio de la sesión quedó en modo sólo lectura (cobro encendido y sin
+ * acceso, `lib/acceso.ts`)? Con `COBRO_ACTIVO_DESDE` vacía no consulta nada y
+ * es `false`: la sesión es EXACTAMENTE la de siempre. Si la consulta falla, la
+ * sesión conserva lo que ya tenía (`anterior`): una caída de un momento no
+ * debe bloquear, ni desbloquear, a nadie.
+ */
+async function calcularSinAcceso(businessId: string | null | undefined, anterior?: boolean): Promise<boolean> {
+  if (!businessId) return false
+  try {
+    return await negocioSinAcceso(businessId)
+  } catch (error) {
+    console.error("[auth] No se pudo calcular el acceso del negocio; la sesión conserva el anterior.", error)
+    return anterior ?? false
+  }
+}
+
+/** Anota el modo sólo lectura en el token. Sin él la propiedad no existe: el token es el de siempre. */
+function marcarAcceso(token: JWT, sinAcceso: boolean): void {
+  if (sinAcceso) token.sinAcceso = true
+  else delete token.sinAcceso
 }
 
 /**
@@ -214,7 +239,9 @@ async function revalidar(token: JWT, ahora: number, pedido?: unknown): Promise<J
 
   const elegido = buscarContexto(contextosDe(usuario), pedido) ? pedido : token.contexto
   Object.assign(token, { id: usuario.id, email: usuario.email }, perfilDe(usuario, elegido))
-  return token.businessId ? token : quitarNegocio(token)
+  if (!token.businessId) return quitarNegocio(token)
+  marcarAcceso(token, await calcularSinAcceso(token.businessId, token.sinAcceso))
+  return token
 }
 
 export const authOptions: NextAuthOptions = {
@@ -300,11 +327,13 @@ export const authOptions: NextAuthOptions = {
       if (account?.provider === "google") {
         const usuario = await buscarUsuario({ email: normalizarEmail(token.email!) })
         if (usuario) Object.assign(token, { id: usuario.id }, perfilDe(usuario))
+        marcarAcceso(token, await calcularSinAcceso(token.businessId))
         return Object.assign(token, { emitidoEn: ahora, revalidadoEn: ahora })
       }
 
       // Primer login con credenciales: lo que devolvió `authorize`.
       if (user) {
+        marcarAcceso(token, await calcularSinAcceso(user.businessId))
         return Object.assign(token, {
           id: user.id,
           contexto: user.contexto ?? null,

@@ -7,6 +7,38 @@ import { NEGOCIO, OTRO_NEGOCIO, datosBase } from "@/pruebas/datos"
 const base = crearBaseFalsa()
 vi.mock("@/lib/prisma", () => ({ prisma: base.prisma }))
 
+/**
+ * Un limitador en memoria, con los mismos baldes que `lib/rate-limit.ts`
+ * (3 por número y 2000 de la plataforma, cada 24 horas). `caido` simula que
+ * Upstash no responde y `verificarLimite` falla cerrado.
+ */
+const limitador = vi.hoisted(() => {
+  const topes: Record<string, number> = { whatsappPorTelefono: 3, whatsappGlobal: 2000 }
+  const usados = new Map<string, number>()
+  const estado = { caido: false as false | "no" | "lanza" }
+  const llave = (tipo: string, clave: string) => `${tipo}|${clave}`
+  return {
+    topes,
+    usados,
+    estado,
+    verificar: vi.fn(async (tipo: string, clave: string) => {
+      if (estado.caido === "lanza") throw new Error("Upstash caído")
+      if (estado.caido === "no") return { permitido: false, restantes: 0 }
+      const n = usados.get(llave(tipo, clave)) ?? 0
+      if (n >= (topes[tipo] ?? Infinity)) return { permitido: false, restantes: 0 }
+      usados.set(llave(tipo, clave), n + 1)
+      return { permitido: true, restantes: (topes[tipo] ?? Infinity) - n - 1 }
+    }),
+    devolver: vi.fn(async (tipo: string, clave: string) => {
+      usados.set(llave(tipo, clave), Math.max(0, (usados.get(llave(tipo, clave)) ?? 0) - 1))
+    }),
+  }
+})
+vi.mock("@/lib/rate-limit", () => ({
+  verificarLimite: (tipo: string, clave: string) => limitador.verificar(tipo, clave),
+  devolverLimite: (tipo: string, clave: string) => limitador.devolver(tipo, clave),
+}))
+
 // Se importan después de que `vi.mock` arme la base: cada llamada pasa por su import dinámico.
 type Envios = typeof import("./whatsapp-envios")
 type Cuotas = typeof import("./whatsapp-cuotas")
@@ -25,17 +57,33 @@ const NEGOCIO_DE_LA_CITA = { name: "Salón Uno", slug: "salon-uno", timezone: "A
 
 type Registro = Record<string, unknown>
 
-function escenario({ cliente = {}, citas = [], envios = [], negocio = {} }: { cliente?: Registro; citas?: Registro[]; envios?: Registro[]; negocio?: Registro } = {}) {
+/** La dueña confirmó su correo y el negocio está dentro de su prueba: puede mandar WhatsApp. */
+const CORREO_CONFIRMADO = new Date("2026-09-01T12:00:00.000Z")
+const PRUEBA_VIGENTE = new Date("2026-10-20T12:00:00.000Z")
+
+function escenario({
+  cliente = {},
+  citas = [],
+  envios = [],
+  negocio = {},
+  duena = {},
+  suscripcion = [],
+  clientesExtra = [],
+}: { cliente?: Registro; citas?: Registro[]; envios?: Registro[]; negocio?: Registro; duena?: Registro; suscripcion?: Registro[]; clientesExtra?: Registro[] } = {}) {
   const datos = datosBase()
   base.reiniciar({
     ...datos,
-    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, ...negocio } : b)),
+    user: datos.user.map((u) => (u.id === "u-duena" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO, ...duena } : u.id === "u-otro" ? { ...u, emailVerificadoEn: CORREO_CONFIRMADO } : u)),
+    business: datos.business.map((b) => (b.id === NEGOCIO ? { ...b, pruebaTerminaEl: PRUEBA_VIGENTE, ...negocio } : { ...b, pruebaTerminaEl: PRUEBA_VIGENTE })),
+    suscripcion,
     customer: [
       { id: "c-lucia", businessId: NEGOCIO, name: "Lucía Pérez", email: "lucia@correo.test", phone: TELEFONO, whatsappConsentAt: new Date("2026-09-01"), whatsappConsentSource: "reserva-publica", ...cliente },
       { id: "c-otra-casa", businessId: OTRO_NEGOCIO, name: "Ajena", phone: TELEFONO, whatsappConsentAt: new Date("2026-09-01") },
+      ...clientesExtra,
     ],
     appointment: [
       { id: "cita-1", businessId: NEGOCIO, customerId: "c-lucia", title: "Corte", startTime: INICIO, endTime: new Date(INICIO.getTime() + 3_600_000), status: "pendiente", ...citas[0] },
+      ...citas.slice(1),
     ],
     envioAClientes: envios,
   })
@@ -69,6 +117,8 @@ const cuerpoDelEnvio = () => JSON.parse(mockFetch.mock.calls[0][1].body)
 beforeEach(() => {
   vi.clearAllMocks()
   vi.unstubAllEnvs()
+  limitador.usados.clear()
+  limitador.estado.caido = false
   mockFetch = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }))
   vi.stubGlobal("fetch", mockFetch)
   errores = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -147,8 +197,9 @@ describe("recordatorio por WhatsApp", () => {
     expect(template.name).toBe("recordatorio_de_hora")
     expect(template.components[0].parameters.map((p: { text: string }) => p.text)).toEqual(["Lucía", "Salón Uno", "Corte", "miércoles 7 de octubre", "10:00"])
     const [confirmo, noVoy] = template.components.slice(1).map((c: { parameters: { payload: string }[] }) => c.parameters[0].payload)
-    expect(leerPayloadDeBoton(confirmo)).toEqual({ accion: "confirmo", citaId: "cita-1" })
-    expect(leerPayloadDeBoton(noVoy)).toEqual({ accion: "no-voy", citaId: "cita-1" })
+    // La hora firmada es la de la cita en la base.
+    expect(leerPayloadDeBoton(confirmo)).toEqual({ accion: "confirmo", citaId: "cita-1", inicioMs: INICIO.getTime() })
+    expect(leerPayloadDeBoton(noVoy)).toEqual({ accion: "no-voy", citaId: "cita-1", inicioMs: INICIO.getTime() })
 
     expect(enviadosPorWhatsapp()).toEqual([
       expect.objectContaining({ businessId: NEGOCIO, customerId: "c-lucia", tipo: "recordatorio", canal: "whatsapp", categoria: "servicio", referencia: "cita-1" }),
@@ -230,10 +281,10 @@ describe("recordatorio por WhatsApp", () => {
     expect(await recordarPorWhatsapp(PEDIDO)).toBe("cita-no-vigente")
   })
 
-  it("si Meta falla (4xx, 5xx o red): devuelve fallido, no lanza y libera la fila para reintentar", async () => {
+  it("si Meta lo rechaza con un 4xx (no salió): devuelve fallido, no lanza y libera la fila para reintentar", async () => {
     prender()
-    for (const falla of [() => new Response("{}", { status: 400 }), () => new Response("{}", { status: 503 }), () => Promise.reject(new TypeError("red"))]) {
-      mockFetch.mockImplementationOnce(async () => falla())
+    for (const status of [400, 401, 404, 429]) {
+      mockFetch.mockImplementationOnce(async () => new Response("{}", { status }))
       expect(await recordarPorWhatsapp(PEDIDO)).toBe("fallido")
       expect(enviadosPorWhatsapp()).toHaveLength(0)
     }
@@ -277,9 +328,240 @@ describe("confirmación de reserva por WhatsApp", () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
-  it("una falla de Meta no lanza", async () => {
+  it("una falla de Meta no lanza (red caída: no se sabe si salió, queda como incierto)", async () => {
     prender()
     mockFetch.mockRejectedValue(new Error("caído"))
-    await expect(confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).resolves.toBe("fallido")
+    await expect(confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).resolves.toBe("incierto")
+  })
+})
+
+describe("H1: sólo manda un negocio con la dueña verificada y con acceso", () => {
+  it("dueña sin el correo confirmado: no se manda, ni se gasta cupo ni queda fila", async () => {
+    prender()
+    escenario({ duena: { emailVerificadoEn: null } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("correo-sin-verificar")
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("correo-sin-verificar")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+    expect(limitador.verificar).not.toHaveBeenCalled()
+  })
+
+  it("la verificación que cuenta es la de la DUEÑA del negocio de la cita, no la de otro", async () => {
+    prender()
+    // La dueña del otro negocio está verificada; la de éste no.
+    escenario({ duena: { emailVerificadoEn: null } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("correo-sin-verificar")
+  })
+
+  it("negocio con la prueba vencida y sin suscripción: no se manda", async () => {
+    prender()
+    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("sin-acceso")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+  })
+
+  it("la prueba que vence justo ahora ya no vale", async () => {
+    prender()
+    escenario({ negocio: { pruebaTerminaEl: AHORA } })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+  })
+
+  const suscripcion = (extra: Registro) => [{ id: "sus-1", businessId: NEGOCIO, estado: "activa", proveedor: "mercadopago", plan: "equipo", personas: 1, ...extra }]
+
+  it("prueba vencida pero con una suscripción activa y pagada: sí se manda", async () => {
+    prender()
+    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion({ periodoHasta: new Date("2026-11-01T00:00:00Z") }) })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+  })
+
+  it.each([
+    ["activa pero con el período vencido", { estado: "activa", periodoHasta: new Date("2026-10-01T00:00:00Z") }],
+    ["activa sin período", { estado: "activa", periodoHasta: null }],
+    ["con el pago fallido", { estado: "pago-fallido", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
+    ["cancelada", { estado: "cancelada", periodoHasta: new Date("2026-11-01T00:00:00Z") }],
+  ])("prueba vencida y suscripción %s: no se manda", async (_caso, extra) => {
+    prender()
+    escenario({ negocio: { pruebaTerminaEl: new Date("2026-10-01T00:00:00Z") }, suscripcion: suscripcion(extra) })
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("sin-acceso")
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("H1: topes por número (3 cada 24 h, en todos los negocios) y de la plataforma", () => {
+  const cita = (id: string, businessId = NEGOCIO, customerId = "c-lucia") => ({
+    id,
+    businessId,
+    customerId,
+    title: "Corte",
+    startTime: INICIO,
+    endTime: new Date(INICIO.getTime() + 3_600_000),
+    status: "pendiente",
+  })
+  const pedidoDe = (citaId: string, businessId = NEGOCIO, customerId = "c-lucia") => ({ ...PEDIDO, citaId, businessId, customerId })
+
+  it("el 4.º mensaje al mismo número en 24 h no sale, aunque sea de otro negocio, y su fila se libera", async () => {
+    prender()
+    escenario({ citas: [{}, cita("cita-2"), cita("cita-3", OTRO_NEGOCIO, "c-otra-casa"), cita("cita-4", OTRO_NEGOCIO, "c-otra-casa")] })
+    expect(await recordarPorWhatsapp(pedidoDe("cita-1"))).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-2"))).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-3", OTRO_NEGOCIO, "c-otra-casa"))).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-4", OTRO_NEGOCIO, "c-otra-casa"))).toBe("tope-por-telefono")
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+    expect(enviadosPorWhatsapp().map((f) => f.referencia).sort()).toEqual(["cita-1", "cita-2", "cita-3"])
+  })
+
+  it("la confirmación de la reserva cuenta en el mismo tope", async () => {
+    prender()
+    escenario({ citas: [{}, cita("cita-2"), cita("cita-3")] })
+    expect(await confirmarReservaPorWhatsapp({ ...pedidoDe("cita-1"), token: "t" })).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-1"))).toBe("enviado")
+    expect(await confirmarReservaPorWhatsapp({ ...pedidoDe("cita-2"), token: "t" })).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-2"))).toBe("tope-por-telefono")
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+  })
+
+  it("otro número tiene su propio tope", async () => {
+    prender()
+    escenario({
+      citas: [{}, cita("cita-2"), cita("cita-3"), cita("cita-5", NEGOCIO, "c-ana")],
+      clientesExtra: [{ id: "c-ana", businessId: NEGOCIO, name: "Ana", phone: "+56987654321", whatsappConsentAt: new Date("2026-09-01") }],
+    })
+    for (const id of ["cita-1", "cita-2", "cita-3"]) expect(await recordarPorWhatsapp(pedidoDe(id))).toBe("enviado")
+    expect(await recordarPorWhatsapp(pedidoDe("cita-5", NEGOCIO, "c-ana"))).toBe("enviado")
+  })
+
+  it("el limitador nunca ve el número en claro: cuenta por un hash", async () => {
+    prender()
+    await recordarPorWhatsapp(PEDIDO)
+    const claves = limitador.verificar.mock.calls.filter(([tipo]) => tipo === "whatsappPorTelefono").map(([, clave]) => clave)
+    expect(claves).toHaveLength(1)
+    expect(claves[0]).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(limitador.verificar.mock.calls)).not.toContain("5691234")
+  })
+
+  it("un rechazo claro de Meta (4xx) devuelve el cupo del número: no lo gasta", async () => {
+    prender()
+    escenario({ citas: [{}, cita("cita-2"), cita("cita-3")] })
+    for (let i = 0; i < 5; i++) {
+      mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 400 }))
+      expect(await recordarPorWhatsapp(pedidoDe("cita-1"))).toBe("fallido")
+    }
+    for (const id of ["cita-1", "cita-2", "cita-3"]) expect(await recordarPorWhatsapp(pedidoDe(id))).toBe("enviado")
+  })
+
+  it("llegado el tope de la plataforma no sale, y no gasta el cupo del número", async () => {
+    prender()
+    escenario({ citas: [{}, cita("cita-2")] })
+    limitador.usados.set("whatsappGlobal|plataforma", 2000)
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("tope-diario")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+    expect(limitador.devolver).toHaveBeenCalledWith("whatsappPorTelefono", expect.stringMatching(/^[0-9a-f]{64}$/))
+    // Al bajar el uso de la plataforma, el número todavía tiene sus 3.
+    limitador.usados.set("whatsappGlobal|plataforma", 0)
+    for (const id of ["cita-1", "cita-2"]) expect(await recordarPorWhatsapp(pedidoDe(id))).toBe("enviado")
+  })
+
+  it.each([
+    ["dice que no (Upstash caído, falla cerrado)", "no" as const],
+    ["lanza", "lanza" as const],
+  ])("si el limitador %s: no se manda y la fila se libera", async (_caso, caido) => {
+    prender()
+    limitador.estado.caido = caido
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("tope-por-telefono")
+    expect(await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t" })).toBe("tope-por-telefono")
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(enviadosPorWhatsapp()).toHaveLength(0)
+  })
+
+  it("los topes se piden ya con el candado tomado: una segunda corrida no gasta el cupo del número", async () => {
+    prender()
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("enviado")
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("ya-enviado")
+    expect(limitador.verificar.mock.calls.filter(([tipo]) => tipo === "whatsappPorTelefono")).toHaveLength(1)
+  })
+
+  it("los baldes simulados son los de la configuración", async () => {
+    const { TOPE_DE_WHATSAPP_POR_TELEFONO, TOPE_DIARIO_DE_WHATSAPP } = await import("./whatsapp-cuotas")
+    expect(limitador.topes).toEqual({ whatsappPorTelefono: TOPE_DE_WHATSAPP_POR_TELEFONO, whatsappGlobal: TOPE_DIARIO_DE_WHATSAPP })
+    expect(TOPE_DE_WHATSAPP_POR_TELEFONO).toBe(3)
+    expect(TOPE_DIARIO_DE_WHATSAPP).toBe(2000)
+  })
+})
+
+describe("H1: las variables que escribe gente de afuera se limpian antes de ir a Meta", () => {
+  it("el nombre del negocio, el del servicio y el de la clienta van sin enlaces ni saltos de línea y recortados", async () => {
+    prender()
+    escenario({ cliente: { name: "https://malo.cl/pagar\nLucía Pérez" } })
+    const largo = "Servicio ".repeat(20)
+    expect(
+      await recordarPorWhatsapp({
+        ...PEDIDO,
+        negocio: { ...NEGOCIO_DE_LA_CITA, name: "Salón\nUno www.malo.cl paga en bit.ly/abc" },
+        servicio: `Corte\r\n${largo}`,
+      })
+    ).toBe("enviado")
+    const [nombre, negocio, servicio] = cuerpoDelEnvio().template.components[0].parameters.map((p: { text: string }) => p.text)
+    expect(nombre).toBe("Lucía")
+    expect(negocio).toBe("Salón Uno paga en")
+    expect(servicio.startsWith("Corte Servicio")).toBe(true)
+    expect(Array.from(servicio).length).toBeLessThanOrEqual(60)
+    for (const texto of [nombre, negocio, servicio]) {
+      expect(texto).not.toMatch(/[\r\n\t]/)
+      expect(texto).not.toMatch(/https?:|www\.|\.\w+\//)
+    }
+  })
+
+  it("en la confirmación también", async () => {
+    prender()
+    expect(
+      await confirmarReservaPorWhatsapp({ ...PEDIDO, token: "t", negocio: { ...NEGOCIO_DE_LA_CITA, name: "Salón http://x.co/y Uno" }, servicio: "Corte\nhttps://a.b/c" })
+    ).toBe("enviado")
+    const variables = cuerpoDelEnvio().template.components[0].parameters.map((p: { text: string }) => p.text)
+    expect(variables[1]).toBe("Salón Uno")
+    expect(variables[4]).toBe("Corte")
+  })
+})
+
+describe("H2: un fallo ambiguo no libera el candado (no se cobra dos veces)", () => {
+  it.each([
+    ["Meta responde 5xx", () => Promise.resolve(new Response("{}", { status: 503 }))],
+    ["la red se corta", () => Promise.reject(new TypeError("fetch failed"))],
+    ["Meta responde 200 sin id legible", () => Promise.resolve(new Response("no es json", { status: 200 }))],
+  ])("%s: queda la fila, devuelve incierto y no se reintenta", async (_caso, falla) => {
+    prender()
+    mockFetch.mockImplementationOnce(falla)
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("incierto")
+    expect(enviadosPorWhatsapp()).toHaveLength(1)
+    // Una segunda corrida choca con el candado: no se manda (ni cobra) de nuevo.
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("ya-enviado")
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("tiempo agotado: queda la fila y no se reintenta", async () => {
+    prender()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      mockFetch.mockImplementationOnce(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolver, rechazar) => init.signal.addEventListener("abort", () => rechazar(new DOMException("abortado", "AbortError"))))
+      )
+      const resultado = recordarPorWhatsapp(PEDIDO)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(await resultado).toBe("incierto")
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(enviadosPorWhatsapp()).toHaveLength(1)
+    expect(await recordarPorWhatsapp(PEDIDO)).toBe("ya-enviado")
+  })
+
+  it("el fallo ambiguo cuenta en la cuota del mes (pudo cobrarse)", async () => {
+    prender()
+    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 500 }))
+    await recordarPorWhatsapp(PEDIDO)
+    expect(await mensajesDelMes(base.prisma as never, NEGOCIO, AHORA)).toBe(1)
   })
 })

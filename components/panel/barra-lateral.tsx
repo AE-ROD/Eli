@@ -53,6 +53,8 @@ interface PropsDeBarraLateral {
   /** Sólo el dueño ve el aviso de prueba y los planes. Resuelto en el servidor. */
   puedeGestionarSuscripcion?: boolean
   diasTrialRestantes?: number
+  /** El cobro está encendido (`COBRO_ACTIVO_DESDE`): el aviso lleva a "Activar mi plan" en vez de al modal de planes. */
+  cobroActivo?: boolean
   /** Dueño y encargado gestionan el equipo; el profesional no ve el enlace. Resuelto en el servidor. */
   puedeVerEquipo?: boolean
   /**
@@ -135,10 +137,62 @@ function useRecargarSiCambiaElContexto(cargado: string | null | undefined) {
   }, [cargado, actual])
 }
 
+/** El aviso de la prueba al pie de la barra: un botón que abre los planes, o un enlace a "Activar mi plan". */
+function AvisoDeLaPrueba({
+  cobroActivo,
+  texto,
+  colapsada,
+  alAbrirPlanes,
+  alIrAlPlan,
+}: {
+  cobroActivo: boolean
+  texto: string
+  colapsada: boolean
+  alAbrirPlanes: () => void
+  alIrAlPlan: () => void
+}) {
+  const accion = cobroActivo ? "Activar mi plan" : "Ver planes"
+  const clases = cn(
+    "group flex w-full items-center gap-3 rounded-[20px] p-1.5 text-left text-navy inset-ring-1 inset-ring-borde anillo-foco transition-colors duration-150 ease-suave hover:bg-superficie",
+    colapsada ? "justify-center" : "pr-3"
+  )
+  const contenido = (
+    <>
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-superficie squircle transition-colors duration-150 ease-suave group-hover:bg-tarjeta"
+      >
+        <Sparkles className="size-4" strokeWidth={1.75} />
+      </span>
+      <span className={cn("min-w-0", colapsada && "sr-only")}>
+        <span className="block text-sm leading-tight font-medium">{texto}</span>
+        <span className="mt-0.5 flex items-center gap-1 text-[13px] leading-tight text-texto-2">
+          {accion}
+          <ArrowRight className="size-3.5" aria-hidden="true" strokeWidth={1.75} />
+        </span>
+      </span>
+    </>
+  )
+
+  if (cobroActivo) {
+    return (
+      <Link href="/dashboard/plan" onNavigate={alIrAlPlan} title={colapsada ? `${texto}. ${accion}` : undefined} className={clases}>
+        {contenido}
+      </Link>
+    )
+  }
+  return (
+    <button type="button" onClick={alAbrirPlanes} title={colapsada ? `${texto}. ${accion}` : undefined} className={clases}>
+      {contenido}
+    </button>
+  )
+}
+
 export function BarraLateral({
   usuario,
   puedeGestionarSuscripcion,
   diasTrialRestantes,
+  cobroActivo = false,
   puedeVerEquipo,
   accesoALaPlata,
   rubro,
@@ -346,34 +400,19 @@ export function BarraLateral({
 
           <div className="flex flex-col gap-2">
             {hayPrueba && (
-              <button
-                type="button"
-                onClick={() => {
+              // Con el cobro encendido el aviso lleva a "Activar mi plan"; apagado, a los planes de siempre.
+              <AvisoDeLaPrueba
+                cobroActivo={cobroActivo}
+                texto={textoDeLaPrueba}
+                colapsada={colapsada}
+                alAbrirPlanes={() => {
                   // Los planes se abren con el cajón ya cerrado: abierto, seguiría
                   // reteniendo el foco detrás del modal.
                   cerrarCajon()
                   abrirPrecios()
                 }}
-                title={colapsada ? `${textoDeLaPrueba}. Ver planes` : undefined}
-                className={cn(
-                  "group flex w-full items-center gap-3 rounded-[20px] p-1.5 text-left text-navy inset-ring-1 inset-ring-borde anillo-foco transition-colors duration-150 ease-suave hover:bg-superficie",
-                  colapsada ? "justify-center" : "pr-3"
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-superficie squircle transition-colors duration-150 ease-suave group-hover:bg-tarjeta"
-                >
-                  <Sparkles className="size-4" strokeWidth={1.75} />
-                </span>
-                <span className={cn("min-w-0", colapsada && "sr-only")}>
-                  <span className="block text-sm leading-tight font-medium">{textoDeLaPrueba}</span>
-                  <span className="mt-0.5 flex items-center gap-1 text-[13px] leading-tight text-texto-2">
-                    Ver planes
-                    <ArrowRight className="size-3.5" aria-hidden="true" strokeWidth={1.75} />
-                  </span>
-                </span>
-              </button>
+                alIrAlPlan={() => cerrarCajonParaIrA("/dashboard/plan")}
+              />
             )}
 
             {/* Quién está en sesión: sin sesión no se inventa nombre ni negocio. */}

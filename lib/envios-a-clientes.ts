@@ -7,8 +7,8 @@ import { registrarError } from "@/lib/registro-de-errores"
 /**
  * (servidor) Todo mensaje a un cliente pasa por `enviarAClientes`: la lista de
  * espera, "te toca", la reseña y el "Escribirle" manual a un cliente que se va.
- * Un solo camino, con registro, candado y contador en `EnvioAClientes`. El día
- * que llegue WhatsApp se agrega `canal: "whatsapp"` y nada más cambia.
+ * Un solo camino, con registro, candado y contador en `EnvioAClientes`, por
+ * correo y por WhatsApp (`canal: "whatsapp"`, `lib/whatsapp-envios.ts`).
  *
  * El candado es el único `(businessId, tipo, referencia)`, igual que en los
  * correos de prueba (`lib/enviar-correo-de-prueba.ts`):
@@ -17,7 +17,10 @@ import { registrarError } from "@/lib/registro-de-errores"
  *    lo mandó o lo está mandando: no se repite.
  * 2. Se envía. Fallo es: que lance, que Resend responda `{ error }`, o el
  *    `null` de cuando no hay `RESEND_API_KEY`.
- * 3. Si falló, se borra la fila: la próxima corrida lo reintenta.
+ * 3. Si falló, se borra la fila: la próxima corrida lo reintenta. Salvo que
+ *    quien manda diga que el fallo es ambiguo (`quizasSalio`, sólo WhatsApp):
+ *    el mensaje pudo salir y cobrarse, y la fila se queda para no repetirlo.
+ *    La fila sólo se libera cuando está claro que no salió.
  *
  * Antes del candado, en este orden: el cupo de la corrida, que el cliente y la
  * inscripción sean del negocio, el consentimiento (promocionales) y el tope
@@ -123,10 +126,20 @@ interface PedidoBase {
   ahora?: Date
 }
 
-/** Correo (o WhatsApp, el día que exista): `enviar` lo manda de verdad. */
+/** Correo o WhatsApp: `enviar` lo manda de verdad. */
 interface PedidoConEnvio extends PedidoBase {
   canal: "correo" | "whatsapp"
   enviar: () => Promise<ResultadoDeEnvio>
+  /**
+   * Sólo para un fallo que NO dice si el mensaje salió (WhatsApp: tiempo
+   * agotado, red cortada después de pedir, 5xx o 200 ilegible; ver
+   * `falloAmbiguo` en `lib/whatsapp.ts`). Si devuelve `true`, la fila NO se
+   * borra: el mensaje pudo llegar y cobrarse, y reintentarlo lo mandaría (y lo
+   * cobraría) dos veces. Sin esta función, todo fallo libera la fila, como
+   * siempre (el correo no la pasa: su regla no cambia). No se consulta si
+   * `enviar` lanza: eso se trata como "no salió".
+   */
+  quizasSalio?: () => boolean
 }
 
 /** "Escribirle" desde el panel (wa.me o mailto): lo manda la persona, acá sólo se registra. */
@@ -272,6 +285,7 @@ export async function enviarAClientes(pedido: PedidoDeEnvio): Promise<ResultadoD
 
   if (cupo) cupo.restantes--
   let enviado = false
+  let lanzo = false
   try {
     const resultado = await pedido.enviar()
     if (resultado?.error) {
@@ -280,9 +294,17 @@ export async function enviarAClientes(pedido: PedidoDeEnvio): Promise<ResultadoD
     }
     enviado = resultado !== null && !resultado.error
   } catch (error) {
+    lanzo = true
     registrarError(`enviando un mensaje a clientes "${tipo}"`, error)
   }
   if (enviado) return "enviado"
+
+  // Un fallo ambiguo (pudo haber salido): la fila se queda. Sigue siendo el
+  // candado (no se reintenta) y cuenta en la cuota, que es el lado seguro.
+  if (!lanzo && pedido.quizasSalio?.() === true) {
+    console.error(`Envío a clientes "${tipo}" sin respuesta clara: no se reintenta para no mandarlo dos veces.`)
+    return "fallido"
+  }
 
   try {
     await prisma.envioAClientes.deleteMany({ where: { id: candado, businessId } })

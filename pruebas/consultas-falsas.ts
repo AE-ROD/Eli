@@ -386,7 +386,7 @@ export const COMPUESTAS: Partial<Record<NombreDeModelo, string[]>> = {
   pagoAlLaboratorio: ["laboratorio"],
 }
 
-const OPERADORES_DE_CAMPO = new Set(["equals", "in", "notIn", "not", "gt", "gte", "lt", "lte", "has"])
+const OPERADORES_DE_CAMPO = new Set(["equals", "in", "notIn", "not", "gt", "gte", "lt", "lte", "has", "contains"])
 
 export function falla(mensaje: string): never {
   throw new Error(`base falsa: ${mensaje}`)
@@ -554,6 +554,8 @@ function coincideCampo(guardado: unknown, condicion: unknown, ruta: string): Log
         return operador === "in" ? esta : valor !== null && !esta
       }
       if (valor === null) return false
+      // `contains` de texto (Postgres `LIKE '%…%'`), con `mode: "insensitive"` si se pide.
+      if (operador === "contains") return typeof valor === "string" && typeof argumento === "string" && valor.includes(argumento)
       const orden = comparar(valor, argumento)
       if (operador === "gt") return orden > 0
       if (operador === "gte") return orden >= 0

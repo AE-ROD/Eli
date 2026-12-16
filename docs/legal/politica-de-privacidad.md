@@ -110,6 +110,31 @@ Agencia de Protección de Datos Personales.
 No usamos tus datos para publicidad de terceros ni los vendemos. No tomamos
 decisiones automatizadas que te afecten ni hacemos perfiles.
 
+### A.2 bis. Qué ve el administrador de Eli de tu negocio
+
+> POR CONFIRMAR CON EL ABOGADO: toda esta sección.
+
+El administrador de la plataforma (el equipo de Sistema One SpA que opera Eli)
+tiene una zona privada donde ve, de cada negocio que usa Eli:
+
+- el nombre del negocio, su rubro y su plan;
+- la fecha en que se creó la cuenta;
+- **el nombre y el correo de la persona que administra el negocio** (la dueña o
+  el dueño);
+- cuántas personas hay en el equipo;
+- el **estado del plan**: en prueba, con un código promocional, con una
+  suscripción activa, con un pago fallido, cancelada o sin acceso, y hasta
+  cuándo.
+
+Lo usa para darte seguimiento y soporte, y para acompañarte mientras usas Eli.
+**No ve** tus clientes, tus citas, tus cobros, los montos de tus ventas, las
+fichas ni las notas, ni los teléfonos de nadie, y no puede entrar a tu negocio
+como si fuera tú.
+
+Para acompañarte, Eli también puede enviarte correos de seguimiento durante el
+uso del servicio (por ejemplo, para ayudarte a dejar tu negocio listo o
+preguntarte cómo te va). Cada uno trae un enlace para dejar de recibirlos.
+
 ### A.3 Cuánto tiempo los guardamos
 
 - Mientras tengas la cuenta.

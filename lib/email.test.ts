@@ -500,6 +500,58 @@ describe("lib/email — correos del ciclo de prueba", () => {
     expect(enviarMock.mock.calls[0][0].html).toContain("sábado, 24 de octubre")
   })
 
+  it("con el cobro encendido, los avisos de fin dicen 'activa tu plan' y llevan a activarlo", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+    const datos = { ...datosDePrueba, cobroActivo: true, enlacePlan: "https://eli.app/dashboard/plan" }
+
+    await enviarCorreoDePrueba("quedan-3-dias", datos)
+    await enviarCorreoDePrueba("termina-hoy", datos)
+
+    for (const [{ html }] of enviarMock.mock.calls) {
+      expect(html).toContain("Activa tu plan para seguir agendando")
+      expect(html).toContain("sólo lectura")
+      expect(html).toContain("tus datos están a salvo")
+      expect(html).toContain("https://eli.app/dashboard/plan")
+      expect(html).toContain("Activar mi plan")
+      expect(html).not.toContain("Todavía no se cobra")
+    }
+  })
+
+  it("con el cobro apagado el texto y el botón son los de siempre (aunque lleguen los datos nuevos)", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+
+    await enviarCorreoDePrueba("termina-hoy", { ...datosDePrueba, cobroActivo: false, enlacePlan: "https://eli.app/dashboard/plan" })
+
+    const { html } = enviarMock.mock.calls[0][0]
+    expect(html).toContain("Todavía no se cobra nada")
+    expect(html).toContain("Ir a mi panel")
+    expect(html).not.toContain("https://eli.app/dashboard/plan")
+  })
+
+  it("a quien llegó con un código le habla de plan gratis, no de prueba", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+
+    await enviarCorreoDePrueba("quedan-3-dias", { ...datosDePrueba, conCodigo: true, cobroActivo: true })
+
+    const { html, subject } = enviarMock.mock.calls[0][0]
+    expect(subject).toContain("plan gratis")
+    expect(html).toContain("plan Equipo gratis")
+    expect(html).not.toContain("prueba gratis de")
+  })
+
+  it("plan-gratis-7-dias: avisa el día en que termina y que hay que activar el plan", async () => {
+    const { enviarCorreoDePrueba } = await import("./email")
+
+    await enviarCorreoDePrueba("plan-gratis-7-dias", { ...datosDePrueba, conCodigo: true, cobroActivo: true, diasRestantes: 7, enlacePlan: "https://eli.app/dashboard/plan" })
+
+    const { html, subject } = enviarMock.mock.calls[0][0]
+    expect(subject).toBe("Tu plan gratis termina en 7 días")
+    expect(html).toContain("sábado, 24 de octubre")
+    expect(html).toContain("Activa tu plan para seguir agendando")
+    expect(html).toContain("https://eli.app/dashboard/plan")
+    expect(html).toContain("$34.990")
+  })
+
   it("los avisos de fin no prometen un cobro que todavía no existe", async () => {
     const { enviarCorreoDePrueba } = await import("./email")
 

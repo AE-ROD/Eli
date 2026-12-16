@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { Esqueleto } from "@/components/comunes/esqueleto"
 import { Boton } from "@/components/comunes/boton"
 import { Aviso } from "@/components/panel/aviso"
 import { CAMPO, CAMPO_CON_ERROR, ERROR_DE_CAMPO, ETIQUETA } from "@/components/panel/estilos"
@@ -871,9 +872,12 @@ export function ModalAgendar({ pacienteId, prestacion, nombre, zona, hoy, alTerm
             {errorDeCitas}
           </Aviso>
         ) : citas === null ? (
-          <p className="text-sm text-texto-2" aria-busy="true">
-            Cargando las citas del paciente...
-          </p>
+          <div aria-busy="true" className="space-y-2">
+            <span className="sr-only">Cargando las citas del paciente...</span>
+            {[0, 1, 2].map((fila) => (
+              <Esqueleto key={fila} className="h-14 w-full rounded-campo" />
+            ))}
+          </div>
         ) : citas.length === 0 ? (
           <Aviso tono="info" titulo="El paciente no tiene citas por delante">
             Agéndale una en la agenda y vuelve a marcarla.
