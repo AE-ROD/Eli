@@ -225,6 +225,8 @@ model Business {
   // Sedes del plan Independiente (etapa 9).
   sedes                    Sede[]
   paquetes                 PaqueteDeSesiones[]
+  suscripcion              Suscripcion?
+  codigosCanjeados         CodigoPromocional[]
   paquetesDeClientes       PaqueteDeCliente[]
   usosDePaquete            UsoDePaquete[]
 
@@ -2015,4 +2017,55 @@ model UsoDePaquete {
 
   @@index([paqueteId])
   @@map("usos_de_paquete")
+}
+
+/**
+ * Un código promocional (`/plataforma`): sirve UNA vez y suma `meses` (1, 3, 6
+ * o 12) al acceso del negocio que lo canjea (`pruebaTerminaEl`). La duración
+ * está acá, nunca se lee del texto del código. Canjeado y anulado se excluyen.
+ */
+model CodigoPromocional {
+  id              String    @id @default(cuid())
+  /// En mayúsculas, único: `ELI-BARBERIALOPEZ-12M-7K3Q`.
+  codigo          String    @unique
+  /// Para quién es (el nombre que le puso el administrador).
+  etiqueta        String
+  /// Por ahora sólo `equipo` (CHECK).
+  plan            String    @default("equipo")
+  meses           Int
+  venceCanjeEn    DateTime
+  creadoPorEmail  String
+  createdAt       DateTime  @default(now())
+  canjeadoPorId   String?
+  canjeadoPor     Business? @relation(fields: [canjeadoPorId], references: [id], onDelete: SetNull)
+  canjeadoEn      DateTime?
+  anuladoEn       DateTime?
+  anuladoPorEmail String?
+
+  @@index([canjeadoPorId])
+  @@map("codigos_promocionales")
+}
+
+/**
+ * La suscripción pagada de un negocio (a lo más una). La actualiza el webhook
+ * de la pasarela; de ella se guarda sólo su id, nunca una tarjeta.
+ */
+model Suscripcion {
+  id                     String    @id @default(cuid())
+  businessId             String    @unique
+  business               Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// activa | pago-fallido | cancelada (CHECK).
+  estado                 String
+  /// mercadopago (CHECK).
+  proveedor              String
+  proveedorSuscripcionId String?   @unique
+  plan                   String
+  personas               Int
+  /// Hasta cuándo está pagado.
+  periodoHasta           DateTime?
+  canceladaEn            DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@map("suscripciones")
 }
