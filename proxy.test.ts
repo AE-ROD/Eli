@@ -609,6 +609,47 @@ describe("proxy — modo sólo lectura (negocio sin acceso)", () => {
     expect((await proxy(pedidoFalso(ruta, metodo))).status).toBe(402)
   })
 
+  it("borrar a un cliente sigue abierto (derecho a que la borren): DELETE /api/clientes/<id>", async () => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso("/api/clientes/c-maria", "DELETE"))).status).toBe(200)
+    // Con el id escrito con letras codificadas también: es la misma ruta.
+    expect((await proxy(pedidoFalso("/api/clientes/c-mari%61", "DELETE"))).status).toBe(200)
+  })
+
+  it.each([
+    // El mismo cliente, con otro método: crear o editar sigue cerrado.
+    ["PUT", "/api/clientes/c-maria"],
+    ["PATCH", "/api/clientes/c-maria"],
+    ["POST", "/api/clientes/c-maria"],
+    ["POST", "/api/clientes"],
+    // DELETE de rutas parecidas: lo que cuelga de un cliente y la lista entera.
+    ["DELETE", "/api/clientes"],
+    ["DELETE", "/api/clientes/"],
+    ["DELETE", "/api/clientes/c-maria/"],
+    ["DELETE", "/api/clientes/c-maria/ficha"],
+    ["DELETE", "/api/clientes/c-maria/paquetes"],
+    ["DELETE", "/api/clientes/c-maria/plan/etapas/e-1"],
+    ["DELETE", "/api/clientes/c-maria/plan/prestaciones/p-1"],
+    ["DELETE", "/api/clientes/c-maria/protesis/pr-1"],
+    ["DELETE", "/api/clientes/c-maria%2Fficha"],
+    // Los hermanos fijos de [id] no son un cliente.
+    ["DELETE", "/api/clientes/exportar"],
+    ["DELETE", "/api/clientes/importar"],
+    ["DELETE", "/api/clientes/se-van"],
+    ["DELETE", "/api/clientes/%65xportar"],
+    // Otras cosas que se llaman parecido.
+    ["DELETE", "/api/clientesx/c-maria"],
+    ["DELETE", "/api/citas/c-maria"],
+    ["DELETE", "/api/x/api/clientes/c-maria"],
+  ])("lo demás de clientes sigue en 402: %s %s", async (metodo, ruta) => {
+    const { default: proxy } = await import("./proxy")
+    mockGetToken.mockResolvedValue(sinAcceso)
+
+    expect((await proxy(pedidoFalso(ruta, metodo))).status).toBe(402)
+  })
+
   it("con el cobro apagado (apagado de emergencia) la marca vieja no bloquea nada", async () => {
     const { default: proxy } = await import("./proxy")
     vi.stubEnv("COBRO_ACTIVO_DESDE", "")

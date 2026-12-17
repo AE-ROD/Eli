@@ -1,15 +1,20 @@
 import { Esqueleto } from "@/components/comunes/esqueleto"
 import { FRASES_DE_CARGA } from "../_frases-de-carga"
-import { PantallaCargando } from "../_componentes/esqueleto-de-pantalla"
+import { BotonDeSalaDeEsperaCargando, PantallaCargando } from "../_componentes/esqueleto-de-pantalla"
 
 /**
- * El tablero mientras llega la página: las columnas con tarjetas grises, igual
- * que `TableroCargando` (que toma el relevo cuando la página ya está en
- * pantalla y espera los datos). En el celular, las pestañas y una sola columna.
+ * El tablero mientras llega la página: arriba el botón "Sala de espera" (lo
+ * que ven dueña y encargado, que la página muestra en cuanto sabe el rol) y
+ * las columnas con tarjetas grises, igual que `TableroCargando` (que toma el
+ * relevo cuando la página ya está en pantalla y espera los datos). En el
+ * celular, las pestañas y una sola columna.
  */
 export default function CargandoElTablero() {
   return (
     <PantallaCargando etiqueta={FRASES_DE_CARGA.tablero} cuerpo="space-y-4 px-4 pb-8 pt-4 sm:px-6 sm:pt-6">
+      <div className="flex flex-wrap gap-3">
+        <BotonDeSalaDeEsperaCargando />
+      </div>
       <div className="flex gap-2 max-escritorio:overflow-hidden escritorio:hidden">
         {[0, 1, 2].map((pestana) => (
           <Esqueleto key={pestana} className="h-11 w-28 shrink-0 rounded-full" />

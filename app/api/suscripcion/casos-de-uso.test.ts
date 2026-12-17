@@ -535,6 +535,10 @@ describe("(viii) sin las variables de Mercado Pago el cobro está apagado", () =
     const c = await aviso("subscription_preapproval", "pre-1")
     expect([a.status, b.status, c.status]).toEqual([503, 503, 503])
     expect(await a.json()).toEqual({ error: "El pago todavía no está disponible" })
+    // Dar de baja no es pagar: su propio mensaje, con el camino para que se haga igual.
+    expect(await b.json()).toEqual({
+      error: "No pudimos dar de baja tu plan en este momento. Escríbenos desde Ayuda y lo hacemos por ti.",
+    })
     expect(fetchSimulado).not.toHaveBeenCalled()
   })
 

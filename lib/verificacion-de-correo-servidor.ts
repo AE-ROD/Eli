@@ -163,3 +163,21 @@ export async function estadoDeVerificacion(userId: string): Promise<{ verificado
   })
   return usuario ? { verificado: !!usuario.emailVerificadoEn, email: usuario.email } : null
 }
+
+/**
+ * Para el layout del panel: el correo sin confirmar de la cuenta de la sesión,
+ * que la franja "Confirma tu correo" dibuja desde el servidor (sin saltos al
+ * cargar). `null`: ya confirmó, o no hay cuenta. `undefined`: la lectura falló
+ * y la franja pregunta sola al montar. Siempre con el id de la sesión
+ * (`cuentaDeSesion`), nunca con uno que venga del navegador.
+ */
+export async function correoSinConfirmar(userId: string | null | undefined): Promise<string | null | undefined> {
+  if (!userId) return null
+  try {
+    const estado = await estadoDeVerificacion(userId)
+    return estado && !estado.verificado ? estado.email : null
+  } catch (fallo) {
+    registrarError("leyendo la verificación del correo para el panel", fallo)
+    return undefined
+  }
+}

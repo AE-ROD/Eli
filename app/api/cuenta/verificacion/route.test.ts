@@ -217,3 +217,22 @@ describe("POST /api/cuenta/verificacion/reenviar", () => {
     expect(mockEnviarVerificacion).not.toHaveBeenCalled()
   })
 })
+
+describe("correoSinConfirmar: la franja del panel dibujada desde el servidor", () => {
+  it("sin confirmar, el correo de esa cuenta; confirmada, sin cuenta o con una que ya no existe, null", async () => {
+    const { correoSinConfirmar } = await import("@/lib/verificacion-de-correo-servidor")
+
+    expect(await correoSinConfirmar("ana")).toBe("ana@uno.test")
+    expect(await correoSinConfirmar("carla")).toBeNull()
+    expect(await correoSinConfirmar("borrada")).toBeNull()
+    expect(await correoSinConfirmar("")).toBeNull()
+    expect(await correoSinConfirmar(undefined)).toBeNull()
+  })
+
+  it("si la base falla, undefined (la franja pregunta sola al montar) en vez de romper el panel", async () => {
+    const { correoSinConfirmar } = await import("@/lib/verificacion-de-correo-servidor")
+    base.prisma.user.findUnique.mockRejectedValueOnce(new Error("base caída"))
+
+    expect(await correoSinConfirmar("ana")).toBeUndefined()
+  })
+})

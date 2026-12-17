@@ -143,3 +143,13 @@ export function CuerpoDelInicioCargando() {
     </div>
   )
 }
+
+/**
+ * El botón "Sala de espera" del Tablero (secundario chico, con su ícono)
+ * mientras llega: mismo alto (`h-9`) y casi el mismo ancho. Lo usan el
+ * `loading.tsx` del Tablero y el Tablero mismo mientras no sabe el rol, para
+ * que el botón aparezca en su sitio sin empujar las columnas.
+ */
+export function BotonDeSalaDeEsperaCargando() {
+  return <Esqueleto className="h-9 w-38 rounded-boton" />
+}

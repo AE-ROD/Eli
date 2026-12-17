@@ -16,8 +16,10 @@ import { ProveedorDeLaCuenta } from "@/components/panel/contexto-de-la-cuenta"
 import { ProveedorDeRubro } from "@/components/panel/contexto-rubro"
 import { nombreDelRolDelContexto } from "@/lib/contextos"
 import { leerFotoDeLaCuenta } from "@/lib/foto-de-la-cuenta"
+import { correoSinConfirmar } from "@/lib/verificacion-de-correo-servidor"
 import {
   actorDeSesion,
+  cuentaDeSesion,
   puedeEditarComisiones,
   puedeGestionarEquipo,
   puedeGestionarSuscripcion,
@@ -50,7 +52,13 @@ export default async function LayoutDelPanel({
   // No viaja en el token: se lee acá, de la base, con la cuenta de la sesión, y
   // baja por props. Sin foto o con una que no es de esta cuenta: `null`, y el
   // avatar muestra las iniciales.
-  const fotoDeLaCuenta = await leerFotoDeLaCuenta(session?.user?.id)
+  // El correo sin confirmar va igual, desde el servidor: la franja "Confirma tu
+  // correo" llega con la página y no la empuja hacia abajo al aparecer.
+  const cuenta = cuentaDeSesion(session)
+  const [fotoDeLaCuenta, correoPorConfirmar] = await Promise.all([
+    leerFotoDeLaCuenta(session?.user?.id),
+    correoSinConfirmar(cuenta?.id),
+  ])
 
   const usuario = session?.user
     ? {
@@ -129,7 +137,7 @@ export default async function LayoutDelPanel({
                 />
                 <ContenidoDelPanel>
                   {/* Sólo se ve con el correo sin confirmar; no bloquea nada. */}
-                  <AvisoDeVerificarCorreo />
+                  <AvisoDeVerificarCorreo inicial={correoPorConfirmar} />
                   {/* Sólo con el cobro encendido: pago fallido o modo sólo lectura. */}
                   <FranjaDeAcceso franja={franja} esDueña={verSuscripcion} />
                   {children}

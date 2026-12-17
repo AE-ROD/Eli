@@ -9,6 +9,10 @@ import { prisma } from "@/lib/prisma"
 import { registrarError } from "@/lib/registro-de-errores"
 import { urlBase } from "@/lib/url-base"
 
+/** Sin la pasarela no se puede cancelar allá: se ofrece hacerlo por ella (no "el pago no está disponible"). */
+const MENSAJE_BAJA_NO_DISPONIBLE =
+  "No pudimos dar de baja tu plan en este momento. Escríbenos desde Ayuda y lo hacemos por ti."
+
 /**
  * POST /api/suscripcion/cancelar — da de baja el plan del negocio de la
  * sesión. Cancela en Mercado Pago (no se vuelve a cobrar), marca la fila
@@ -19,12 +23,16 @@ import { urlBase } from "@/lib/url-base"
  *
  * Si Mercado Pago no responde, 502 y NO se cambia nada: no se le dice a la
  * dueña que se dio de baja algo que se seguiría cobrando.
+ *
+ * Sin las variables de Mercado Pago, 503 con un mensaje de la baja (no el de
+ * "el pago todavía no está disponible", que habla de pagar): no se puede
+ * cancelar allá, así que se le ofrece hacerlo por ella desde Ayuda.
  */
 export async function POST() {
   const actor = actorDeSesion(await getServerSession(authOptions))
   if (!actor) return NextResponse.json({ error: "No autorizado" }, { status: 401 })
   if (!puedeGestionarSuscripcion(actor)) return NextResponse.json({ error: "El plan lo cambia la dueña." }, { status: 403 })
-  if (!pasarelaActiva()) return NextResponse.json({ error: "El pago todavía no está disponible" }, { status: 503 })
+  if (!pasarelaActiva()) return NextResponse.json({ error: MENSAJE_BAJA_NO_DISPONIBLE }, { status: 503 })
 
   const fila = await prisma.suscripcion.findUnique({ where: { businessId: actor.businessId } })
   if (!fila) return NextResponse.json({ error: "No tienes un plan que dar de baja." }, { status: 404 })

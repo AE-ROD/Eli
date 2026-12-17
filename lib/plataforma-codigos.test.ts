@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import {
   ALFABETO_DEL_AZAR,
   dondeDeEstadoDeCodigo,
@@ -70,6 +70,13 @@ describe("duración y estado", () => {
 })
 
 describe("textos", () => {
+  // Las fechas sin año son las de "este año" en Chile: el reloj queda fijo en el 16/12/2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-16T15:00:00Z"))
+  })
+  afterEach(() => vi.useRealTimers())
+
   it("el mensaje para mandar el código dice duración, código, fecha y dónde canjearlo", () => {
     const texto = mensajeParaEnviarElCodigo("ELI-ANA-12M-ABCD", 12, new Date("2026-12-23T15:00:00Z"))
     expect(texto).toBe(
@@ -95,9 +102,45 @@ describe("textos", () => {
     expect(textoDelEstadoDeAcceso({ tipo: "pago-fallido", hasta: null, meses: null })).toBe("Pago fallido")
     expect(textoDelEstadoDeAcceso({ tipo: "sin-acceso", hasta: null, meses: null })).toBe("Sin acceso")
   })
+
+  it("una fecha de otro año lleva el año: un código de 12 meses o una renovación en enero no parecen de este año", () => {
+    const ahora = new Date("2026-12-16T15:00:00Z")
+    // El caso del panel: canjeado hoy, 12 meses, vence en diciembre de 2027.
+    expect(textoDelEstadoDeAcceso({ tipo: "codigo", hasta: "2027-12-16T15:00:00.000Z", meses: 12 }, ahora)).toBe(
+      "Con código hasta el 16 de diciembre de 2027 (12 meses)"
+    )
+    expect(textoDelEstadoDeAcceso({ tipo: "activa", hasta: "2027-01-16T15:00:00.000Z", meses: null }, ahora)).toBe(
+      "Suscripción activa (renueva el 16 de enero de 2027)"
+    )
+    expect(textoDelEstadoDeAcceso({ tipo: "cancelada", hasta: "2025-11-30T15:00:00.000Z", meses: null }, ahora)).toBe(
+      "Cancelada hasta el 30 de noviembre de 2025"
+    )
+    // Del mismo año, sin año, como siempre.
+    expect(textoDelEstadoDeAcceso({ tipo: "prueba", hasta: "2026-12-30T15:00:00.000Z", meses: null }, ahora)).toBe(
+      "En prueba hasta el 30 de diciembre"
+    )
+    // Un código creado el 28/12 vale hasta el 4 de enero: el mensaje lo dice con el año.
+    expect(mensajeParaEnviarElCodigo("X", 1, new Date("2027-01-05T02:59:59.999Z"), new Date("2026-12-28T15:00:00Z"))).toContain(
+      "Vale hasta el 4 de enero de 2027."
+    )
+  })
+
+  it("el año que cuenta es el de Chile, no el de UTC", () => {
+    // 31/12 a las 22:00 de Chile ya es 1/1 en UTC: sigue siendo "este año" y la fecha no lleva año.
+    const nocheVieja = new Date("2027-01-01T01:00:00Z")
+    expect(diaLargo(nocheVieja, new Date("2026-12-16T15:00:00Z"))).toBe("31 de diciembre")
+    // Y visto el 1/1 de Chile, ese 31/12 ya es del año anterior.
+    expect(diaLargo(nocheVieja, new Date("2027-01-01T12:00:00Z"))).toBe("31 de diciembre de 2026")
+  })
 })
 
 describe("venceElCanje: 'Vale hasta el 23' vale todo el 23", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-16T15:00:00Z"))
+  })
+  afterEach(() => vi.useRealTimers())
+
   it("creado el 16/12 a mediodía de Chile, vence al final del 23/12 de Chile, y el mensaje dice 23", () => {
     const vence = venceElCanje(new Date("2026-12-16T15:00:00Z"), 7)
     expect(vence).toEqual(new Date("2026-12-24T02:59:59.999Z"))

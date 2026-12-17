@@ -10,20 +10,25 @@ import { leerVerificacion, reenviarVerificacion } from "@/lib/verificacion-de-co
  * se ve mientras la cuenta no confirmó su correo, y no bloquea nada: la cuenta
  * funciona igual, lo único que espera son los correos de la prueba gratis.
  *
- * El estado se le pregunta al servidor al montar (no viaja en la sesión) y de
- * nuevo cada vez que se vuelve a la pestaña: quien confirma desde el correo,
- * en otra pestaña, la ve desaparecer al volver. Mientras no se sabe, o si la
- * consulta falla, no se pinta nada: un aviso que parpadea o que acusa de más
- * es peor que uno que tarda.
+ * El estado lo trae el layout desde el servidor (`inicial`), así la franja
+ * llega en el mismo HTML que la página y no empuja nada hacia abajo cuando
+ * aparece (antes se preguntaba al montar y bajaba toda la pantalla, CLS 0,18
+ * en el celular). Se vuelve a preguntar cada vez que se vuelve a la pestaña:
+ * quien confirma desde el correo, en otra pestaña, la ve desaparecer al
+ * volver. Si el servidor no lo supo (`inicial` sin definir), se pregunta al
+ * montar como antes. Mientras no se sabe, o si la consulta falla, no se pinta
+ * nada: un aviso que parpadea o que acusa de más es peor que uno que tarda.
  *
  * En el celular va arriba de la fila del título, que al bajar se queda pegada
  * arriba; la franja se va con la página. El botón baja debajo del texto
  * cuando no entra al lado (`Aviso`), y el correo largo se corta en varias
  * líneas.
  */
-export function AvisoDeVerificarCorreo() {
+export function AvisoDeVerificarCorreo({ inicial }: { inicial?: string | null }) {
   /** El correo sin confirmar; `null` es "no hay nada que avisar". */
-  const [email, setEmail] = useState<string | null>(null)
+  const [email, setEmail] = useState<string | null>(inicial ?? null)
+  /** Lo que dijo el servidor al dibujar el layout: con eso no hace falta preguntar al montar. */
+  const sabidoDelServidor = inicial !== undefined
   const [enviando, setEnviando] = useState(false)
   const [reenviado, setReenviado] = useState(false)
   const [error, setError] = useState("")
@@ -36,7 +41,7 @@ export function AvisoDeVerificarCorreo() {
 
   useEffect(() => {
     // La respuesta llega después: el estado no se toca en el efecto mismo.
-    const alMontar = setTimeout(revisar, 0)
+    const alMontar = sabidoDelServidor ? undefined : setTimeout(revisar, 0)
     const alVolver = () => {
       if (document.visibilityState === "visible") void revisar()
     }
@@ -45,7 +50,7 @@ export function AvisoDeVerificarCorreo() {
       clearTimeout(alMontar)
       document.removeEventListener("visibilitychange", alVolver)
     }
-  }, [revisar])
+  }, [revisar, sabidoDelServidor])
 
   if (!email) return null
 

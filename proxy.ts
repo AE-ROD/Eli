@@ -73,11 +73,22 @@ const PREFIJOS_QUE_SIGUEN_ABIERTOS_SIN_ACCESO = [
  *   eligiendo la sede para poder canjear un código o pagar el plan Equipo.
  *   Sólo la dueña (lo valida el endpoint); subir de plan con un pago que cobra
  *   Independiente lo rechaza `lib/cambio-de-plan-servidor.ts`.
+ * - borrar a un cliente: la ley de datos personales le da a la clienta el
+ *   derecho a pedir que la borren, y el negocio tiene que poder cumplir aunque
+ *   no pague. Borrar es anonimizar (`app/api/clientes/[id]/route.ts`): quita
+ *   sus datos y los textos libres de sus citas y atenciones, saca sus
+ *   inscripciones de la lista de espera y deja el título de cada cita en el
+ *   nombre de sus servicios. No crea ni agenda nada, así que no sirve para
+ *   seguir operando sin pagar. Sólo el DELETE de `/api/clientes/<id>`: crear o
+ *   editar clientes, y todo lo que cuelga de un cliente (ficha, paquetes,
+ *   plan, prótesis…), sigue bloqueado; tampoco los hermanos fijos de `[id]`
+ *   (`exportar`, `importar`, `se-van`), por si un día tienen un DELETE.
  */
 const ESCRITURAS_QUE_SIGUEN_ABIERTAS_SIN_ACCESO: { metodo: string; ruta: RegExp }[] = [
   { metodo: "DELETE", ruta: /^\/api\/equipo\/pendientes\/[^/]+$/ },
   { metodo: "POST", ruta: /^\/api\/equipo\/miembros\/[^/]+\/salida$/ },
   { metodo: "PATCH", ruta: /^\/api\/configuracion\/plan$/ },
+  { metodo: "DELETE", ruta: /^\/api\/clientes\/(?!(?:exportar|importar|se-van)$)[^/]+$/ },
 ]
 
 const METODOS_DE_ESCRITURA = new Set(["POST", "PUT", "PATCH", "DELETE"])

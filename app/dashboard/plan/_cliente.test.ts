@@ -89,6 +89,13 @@ describe("darDeBaja", () => {
 
     expect(await darDeBaja()).toMatchObject({ ok: false, error: "No hay una suscripción para dar de baja" })
   })
+
+  it("503 (sin la pasarela): muestra el mensaje de la baja tal cual, no el de 'el pago no está disponible'", async () => {
+    const mensaje = "No pudimos dar de baja tu plan en este momento. Escríbenos desde Ayuda y lo hacemos por ti."
+    simularRespuesta(json({ error: mensaje }, 503))
+
+    expect(await darDeBaja()).toEqual({ ok: false, status: 503, error: mensaje })
+  })
 })
 
 describe("leerEstadoDeLaRespuesta", () => {
